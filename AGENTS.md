@@ -8,7 +8,7 @@ This document is for coding agents and automation tools working in this reposito
 - Stack: Spring Boot + Freemarker + Redis/Redisson (optional) + JODConverter + front-end preview pages
 - Main module: `server`
 - Default local URL: `http://127.0.0.1:8012/`
-- Production demo: `https://file.kkview.cn/`
+- Portable releases: `https://github.com/Cikian/ciewer/releases`（免安装绿色版，内置 JRE + LibreOffice）
 
 This repository is a document preview service. Most user-facing work falls into one of these areas:
 
@@ -36,7 +36,7 @@ This repository is a document preview service. Most user-facing work falls into 
 - `.github/workflows/`
   CI and deployment workflows
 - `.github/scripts/`
-  Windows production deployment scripts over WinRM
+  CI helper scripts（LibreOffice 内置目录准备等；WinRM 部署脚本仅留作参考）
 
 ## Key Entry Points
 
@@ -172,25 +172,30 @@ PR E2E currently covers:
 - archive smoke tests
 - basic security and performance checks
 
-## CI / Deployment
+## CI / Delivery
 
 ### CI
 
 - `maven.yml`
   - builds on `push` to `master`
   - builds on PRs targeting `master`
-- `pr-e2e-mvp.yml`
-  - runs E2E on PRs to `master`
+  - runs the Linux security regression tests, and uploads the plain distribution packages as workflow artifacts
+
+Only `maven.yml` and `release-portable.yml` are kept in this repo (2026-12); the old PR-E2E, nightly-E2E,
+auto-deploy and issue-bot workflows were removed while the project is being refactored.
+`tests/e2e/` still exists and can be run locally — see `tests/e2e/README.md`.
 
 ### Production deployment
 
-- `master-auto-deploy.yml`
-  - triggers on push to `master`
-  - deploys to Windows over WinRM
-
-Deployment script:
+There is **no automatic production deployment** at the moment. The WinRM deploy workflow was removed;
+its scripts are kept for reference only:
 
 - `.github/scripts/remote_windows_deploy.ps1`
+- `.github/scripts/deploy_windows_winrm.py`
+- `.github/scripts/test_windows_deploy.ps1`
+- `doc/ci-auto-deploy.md` (design notes)
+
+Release process now is: build a portable package (`release-portable` workflow, manual trigger) → it publishes to GitHub Releases.
 
 Important operational detail:
 
