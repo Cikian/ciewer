@@ -22,7 +22,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference    = 'SilentlyContinue'
 
-$RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$RepoRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $Cache    = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot $CacheDir))
 $Dest     = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot $Destination))
 $Extract  = Join-Path $Cache 'extract'
