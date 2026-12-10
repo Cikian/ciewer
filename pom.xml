@@ -110,21 +110,4 @@
         <system>github</system>
         <url>https://github.com/kekingcn/kkFileView/issues</url>
     </issueManagement>
-
-    <!-- ========== 发布到私服 ========== -->
-    <!-- 与其它 Cikian 项目的写法保持一致：同一 id/url，release 与 snapshot 同址。
-         注意：`mvn deploy` 发布的是**本工程**的构件（parent pom，以及 server 模块的 jar），
-         第三方 jar（如 com.aspose:aspose-cad）不在此列，仍需 deploy:deploy-file 上传。 -->
-    <distributionManagement>
-        <repository>
-            <id>CikianMaven</id>
-            <name>Cikian Release Repository</name>
-            <url>https://mvnrep.cikian.cn/repository/public/</url>
-        </repository>
-        <snapshotRepository>
-            <id>CikianMaven</id>
-            <name>Cikian Snapshot Repository</name>
-            <url>https://mvnrep.cikian.cn/repository/public/</url>
-        </snapshotRepository>
-    </distributionManagement>
 </project>
