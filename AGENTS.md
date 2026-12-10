@@ -218,6 +218,9 @@ If a production config change “does not take effect”, inspect the actual sta
   **绝不能放进 `file/`** —— `SchedulerCleanConfig` 每日 3 点执行 `KkFileUtils.deleteDirectory(file.dir)`，会把整个 `file/` 删掉
   （这是"CAD 昨天能用、今天报 Cannot run program dwg2dxf"的经典成因）
 - 改 `bin/startup.*`、`bin/check-env.sh`、`bin/stop-office.ps1` 后必须重跑 `tools/build-release.*`，这些脚本是**被复制进发行包**的，不是运行期从 classpath 读
+- 打包依赖缺失基本自愈：JDK 21 / 便携 Python / LibreDWG 自动下载，Linux 的 LibreOffice deb 自动下载；
+  **Windows 的 LibreOffice 源树**缺失时 `build-release.ps1` 会自动调用 `.github/scripts/provision_libreoffice.ps1`
+  （官方 MSI + `msiexec /a`，首次 5~8 分钟），离线环境用 `-SkipLoProvision` 关闭；字体仍需 `-FetchFonts`
 
 ## Working Conventions For Agents
 

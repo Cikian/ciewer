@@ -5,6 +5,11 @@
 #    pwsh -File tools/build-release.ps1
 #    pwsh -File tools/build-release.ps1 -SkipBuild        # 复用已有 jar
 #    pwsh -File tools/build-release.ps1 -FetchFonts       # 顺带下载内置字体
+#    pwsh -File tools/build-release.ps1 -SkipLoProvision  # 缺少 LibreOffice 时不要自动下载
+#
+#  依赖缺失时基本都能自愈：JDK 21（jlink 用）、便携 Python、LibreDWG、字体（需 -FetchFonts）
+#  会自动下载；Windows 的 LibreOffice 源树缺失时自动调用
+#  .github/scripts/provision_libreoffice.ps1 下载官方 MSI 并 msiexec /a 解包。
 #
 #  产出：
 #    dist/Ciewer-<version>-windows-x64.7z   （有 7z 时）
@@ -27,6 +32,13 @@ param(
     [switch]$SkipCad,
     [string]$LibreDwgVersion = '0.14',
     [string]$PyVersion       = '3.12.10',
+    # ---- 内置 LibreOffice（Windows 侧需要一棵 LibreOffice 目录树）----
+    # 树不存在时（刚 clone / 手工删过 server/LibreOfficePortable）默认自动调用
+    # .github/scripts/provision_libreoffice.ps1 下载官方 MSI 并解包；
+    # 离线或锁定环境可加 -SkipLoProvision 保持“缺失即报错”的旧行为。
+    [switch]$SkipLoProvision,
+    [string]$LoVersion         = '7.5.3.2',
+    [string]$LoProvisionScript = '.github/scripts/provision_libreoffice.ps1',
     # ---- Maven 相关（不写死，按机器走）----
     # 空 = 自动：$env:MAVEN_SETTINGS → 本机 ~/.m2/settings.xml → 仓库 settings-aliyun.xml
     [string]$MavenSettings  = '',
@@ -205,12 +217,38 @@ $jreSize = (Get-ChildItem (Join-Path $Stage 'jre') -Recurse -File | Measure-Obje
 Write-Ok ("jre: {0:N0} MB ({1} 个模块)" -f $jreSize, ($modules -split ',').Count)
 
 # ---------------------------------------------------------------------------
-# 5. 内置 LibreOffice（复用仓库中的便携版 App/libreoffice）
+# 5. 内置 LibreOffice
+#
+#    Windows 侧需要一棵 LibreOffice 目录树（默认取仓库里的
+#    server/LibreOfficePortable/App/libreoffice）。若这棵树不在——刚 clone、
+#    或手工删过 server/LibreOfficePortable——默认自动调用
+#    .github/scripts/provision_libreoffice.ps1 下载官方 MSI 并 msiexec /a 解包，
+#    免去“打包前先去 PortableApps 手工解压”的一步；-SkipLoProvision 可关闭该行为。
 # ---------------------------------------------------------------------------
 Write-Step '内置 LibreOffice'
 $loSrc = Join-Path $Root 'server\LibreOfficePortable\App\libreoffice'
-if (-not (Test-Path (Join-Path $loSrc 'program\soffice.exe'))) {
-    throw "没有找到 LibreOffice 目录：$loSrc\program\soffice.exe（可从 PortableApps 便携版解压后放到该位置）"
+$soExe = Join-Path $loSrc 'program\soffice.exe'
+if (-not (Test-Path $soExe)) {
+    if ($SkipLoProvision) {
+        throw "没有找到 LibreOffice：$soExe（已指定 -SkipLoProvision；请手工准备该目录，或去掉该开关让脚本自动下载）"
+    }
+    # 允许传相对仓库根的路径（默认）或绝对路径
+    $provision = if ([System.IO.Path]::IsPathRooted($LoProvisionScript)) {
+        $LoProvisionScript
+    } else {
+        Join-Path $Root $LoProvisionScript
+    }
+    if (-not (Test-Path $provision)) {
+        throw "没有找到 LibreOffice：$soExe，且找不到自动准备脚本 $provision（可用 -LoProvisionScript 指定，或手工准备该目录）"
+    }
+    Write-Warn2 "缺少 LibreOffice 源树，自动调用 provision_libreoffice.ps1 -Version $LoVersion"
+    Write-Warn2 '  首次会下载官方 MSI（约 343MB）并解包到约 1.5GB，需要 5~8 分钟；下载缓存见 tools/deps/lo-msi'
+    & $provision -Version $LoVersion
+    $provRc = $LASTEXITCODE
+    if (-not (Test-Path $soExe)) {
+        throw "自动准备 LibreOffice 失败（provision 退出码 $provRc）：$soExe 仍不存在"
+    }
+    Write-Ok 'LibreOffice 源树已就绪（自动准备）'
 }
 $loDst = Join-Path $Stage 'libreoffice'
 Write-Warn2 '复制 LibreOffice（约 800MB，需要一两分钟）...'

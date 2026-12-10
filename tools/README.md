@@ -36,6 +36,26 @@ pwsh -File tools/build-release.ps1 -FetchFonts
 | `LO_VERSION=`（仅 Linux） | LibreOffice 版本，默认 `7.5.3.2`（与 Windows 内置版本对齐） |
 | `LIBREDWG_VERSION=` | LibreDWG 版本，默认 `0.14` |
 | `LIBREDWG_BUILD_IMAGE=`（仅 Linux） | 编译 dwg2dxf 用的 docker 镜像，默认 `ubuntu:20.04` |
+| `-SkipLoProvision`（仅 Windows） | 缺 LibreOffice 源树时**不要**自动下载解包，直接报错（默认会自动，见下） |
+| `-LoVersion <ver>`（仅 Windows） | 自动准备 LibreOffice 用的版本，默认 `7.5.3.2` |
+| `-LoProvisionScript <path>`（仅 Windows） | 自动准备脚本路径，默认 `.github/scripts/provision_libreoffice.ps1` |
+
+## 依赖缺失时会自动补
+
+打包机上的大体积依赖基本都能自愈，删了不用手工修：
+
+| 缺什么 | 行为 |
+| --- | --- |
+| JDK 21（jlink 用） | 自动下载 Temurin JDK 21（约 190MB）到 `tools/deps/` |
+| 便携 Python（ezdxf/pymupdf/pillow） | 自动解包 + `pip install`（2~4 分钟） |
+| LibreDWG `dwg2dxf` | Windows 下自动下载 win64 release；Linux 下源码编译（docker，`ubuntu:20.04`） |
+| **Windows 的 LibreOffice 源树** | 自动调用 `.github/scripts/provision_libreoffice.ps1`：下载官方 MSI（约 343MB）→ `msiexec /a` 解包（约 1.5GB）→ 放到 `server/LibreOfficePortable/App/libreoffice`，首次 5~8 分钟；加 `-SkipLoProvision` 可关闭 |
+| Linux 的 LibreOffice | 自动下载 deb 包（官方站点 / 清华镜像 / 官方 stable 三个源） |
+| 内置字体 | **只有带 `-FetchFonts` 才下载**，否则只告警“可能跑版” |
+| 应用 jar | 自动 `mvn package`（除非 `-SkipBuild`，那时缺 jar 会直接报错） |
+
+> 装好的依赖在 `tools/deps/`（约 3.5GB）与 `server/LibreOfficePortable/`（约 0.8GB），都被 gitignore；
+> 它们是**构建输入**，不是可随手清掉的缓存。
 
 ## 内置 CAD 依赖（`cad.conversionmodule=3` 免费方案）
 
