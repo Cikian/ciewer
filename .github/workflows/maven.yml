@@ -51,16 +51,16 @@ jobs:
       if: success() && runner.os == 'Linux'
       uses: actions/upload-artifact@v4
       with:
-        name: ciewer-linux
-        path: server/target/*.tar.gz
+        name: ciewer-jar-linux
+        path: server/target/Ciewer-*.jar
         retention-days: 7
 
     - name: Upload Windows distribution package
       if: success() && runner.os == 'Windows'
       uses: actions/upload-artifact@v4
       with:
-        name: ciewer-windows
-        path: server/target/*.zip
+        name: ciewer-jar-windows
+        path: server/target/Ciewer-*.jar
         retention-days: 7
     strategy:
       matrix:

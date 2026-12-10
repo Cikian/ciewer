@@ -1,23 +1,26 @@
-# tools/ — 免安装绿色版打包工具
+# tools/ — 免安装发行版打包工具
 
 产出「解压即用」的发行包：内置 jlink 精简 JRE 21 + 内置 LibreOffice + 应用 jar，
 目标机不需要安装 Java，也不需要安装 LibreOffice。
 
 文档导航：
 
-- **改完代码要出包 → `doc/绿色版重新打包操作手册.md`**（按改动类型选命令、产物位置、10 秒热替换循环）
-- 完整使用 + 打包手册 → `doc/绿色版使用与重新打包手册.md`（部署、配置、排障、参数、验收、版本升级）
-- 设计与取舍 → `doc/绿色版打包方案.md`
+- **改完代码要出包 → `doc/发行版重新打包操作手册.md`**（按改动类型选命令、产物位置、10 秒热替换循环）
+- 完整使用 + 打包手册 → `doc/发行版使用与重新打包手册.md`（部署、配置、排障、参数、验收、版本升级）
+- 设计与取舍 → `doc/发行版打包方案.md`
 
 ## 一键构建
 
 ```bash
-# Windows（产出 dist/Ciewer-<ver>-windows-x64.zip）
-pwsh -File tools/build-portable.ps1 -FetchFonts
+# Windows（产出 dist/Ciewer-<ver>-windows-x64.{7z|zip}）
+pwsh -File tools/build-release.ps1 -FetchFonts
 
 # Linux（产出 dist/Ciewer-<ver>-linux-x64.tar.gz；需在 Linux 上执行）
-./tools/build-portable.sh --fetch-fonts
+./tools/build-release.sh --fetch-fonts
 ```
+
+> 正式发行**同时**需要 Windows x64 与 Linux x64 两份产物，`dist/` 里两个压缩包 + `.sha256` 缺一不可。
+> 本地只能出当前平台那一份，双平台由 CI 的 `release` 工作流（`release.yml`，默认 `platforms=both`）产出。
 
 常用参数：
 
@@ -27,7 +30,9 @@ pwsh -File tools/build-portable.ps1 -FetchFonts
 | `-FetchFonts` / `--fetch-fonts` | 下载思源黑体/宋体（OFL）并打进包内 |
 | `-SkipCad` / `--skip-cad` | 不内置 CAD 免费方案依赖（**默认是内置的**） |
 | `-KeepStaging` / `--keep-staging` | 保留组装中间目录，便于排查 |
-| `-Version` / `VERSION=` | 版本号，默认 `5.0.3` |
+| `-Version` / `VERSION=` | 版本号，默认 `5.1.0`（与根 `pom.xml` 一致） |
+| `-MavenSettings <path>` / `MAVEN_SETTINGS=<path>` | 指定 Maven `settings.xml`。留空则自动：本机 `~/.m2/settings.xml` 存在就用它 → 否则用仓库的 `settings-aliyun.xml`（CI/干净机器兜底） |
+| `-MavenRepoLocal <path>` / `MAVEN_REPO_LOCAL=<path>` | 指定 Maven 本地仓库，覆盖 `settings.xml` 里的 `<localRepository>`（例如 `D:\Develop\Maven\mvn_resp`） |
 | `LO_VERSION=`（仅 Linux） | LibreOffice 版本，默认 `7.5.3.2`（与 Windows 内置版本对齐） |
 | `LIBREDWG_VERSION=` | LibreDWG 版本，默认 `0.14` |
 | `LIBREDWG_BUILD_IMAGE=`（仅 Linux） | 编译 dwg2dxf 用的 docker 镜像，默认 `ubuntu:20.04` |
@@ -50,7 +55,7 @@ dwg/dxf 预览走 `DWG --dwg2dxf--> DXF --python(ezdxf)--> PDF`，这两个外�
 
 ```powershell
 # Windows：解压到含中文/空格的临时目录 -> 启动 -> 真实跑 Office/PDF/文本/压缩包预览 -> 停止并检查残留
-pwsh -File tools/smoke-portable.ps1
+pwsh -File tools/smoke-release.ps1
 ```
 
 ```bash
@@ -80,8 +85,31 @@ cd /path/to/Ciewer-x.y.z-linux-x64/bin && ./check-env.sh && ./startup.sh
 `LocalOfficeUtils.findBundledOfficeHome()` 用同一套规则定位；历史上
 `LibreOfficePortable/App/libreoffice` 仍作为兼容候选保留。
 
-## 缓存与 CI
+## 打包依赖（`tools/deps/`）与 CI
 
-- 下载物统一放 `tools/cache/`（已 gitignore）：Temurin JDK 21、LibreOffice deb 包、字体。
-- CI：`.github/workflows/release-portable.yml`，`windows-latest` + `ubuntu-22.04` 矩阵，
-  打 `v*` tag 时自动构建并附加到 Release。
+`tools/deps/` 是**打包依赖库**，不叫 cache 了——发行版必须把这些第三方运行时内置进包，所以它属于构建输入，
+不是可以随手清掉的临时缓存（删了下次打包要重新下载约 2GB）：
+
+| 内容 | 说明 |
+| --- | --- |
+| `jdk-21.*` / `temurin21-jdk-*.zip\|tar.gz` | jlink 生成内置 JRE 用 |
+| `fonts/` | 思源黑体/宋体（OFL），`-FetchFonts` 下载 |
+| `libredwg-*` / `libredwg-extract/` | CAD 免费方案的 `dwg2dxf` |
+| `python-win/` / `python-linux/` / `python-*.zip\|tar.gz` | 便携 Python + ezdxf/pymupdf/pillow |
+| `lo-work/`、`lo-msi/`、`LibreOffice_*` | Linux 侧 LibreOffice deb 解包与 Windows CI 侧 MSI 解包 |
+
+Windows 的 LibreOffice 源树另放 `server/LibreOfficePortable/App/libreoffice/`（约 790MB，同样 gitignored），
+CI 用 `.github/scripts/provision_libreoffice.ps1` 在打包机上重建。
+
+## Maven 设置与本地仓库
+
+打包脚本**不写死** Maven 配置，按下列优先级选（避免把开发机的私服镜像和 `<localRepository>` 顶掉、依赖被重复下载到 `~/.m2`）：
+
+1. 命令行参数 `-MavenSettings` / `MAVEN_SETTINGS`
+2. 本机 `~/.m2/settings.xml`（存在就直接用，交给 Maven 自己读）
+3. 仓库自带的 `settings-aliyun.xml`（CI、干净机器的兜底，只把 central 指向阿里云）
+
+本地仓库同理：`-MavenRepoLocal` / `MAVEN_REPO_LOCAL` 优先，否则用 `settings.xml` 里的 `<localRepository>`。
+
+CI：`.github/workflows/release.yml`，`windows-latest` + `ubuntu-22.04` 两个 job 同时出包，
+合并后发布到 GitHub Release（含 Windows 与 Linux 两份产物及校验和）。

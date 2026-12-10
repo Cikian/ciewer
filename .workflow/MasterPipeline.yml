@@ -22,8 +22,7 @@ stages:
           - name: BUILD_ARTIFACT
             # 构建产物获取路径，是指代码编译完毕之后构建物的所在路径，如通常jar包在target目录下。当前目录为代码库根目录
             path:
-              - ./server/target/Ciewer-*.tar.gz
-              - ./server/target/Ciewer-*.zip
+              - ./server/target/Ciewer-*.jar
 triggers:
   push:
     branches:

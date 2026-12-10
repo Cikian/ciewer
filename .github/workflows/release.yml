@@ -1,9 +1,9 @@
-name: release-portable
+name: release
 
-# 构建 Ciewer 免安装绿色版（内置 JRE + LibreOffice）并直接发布到 GitHub Releases。
+# 构建 Ciewer 免安装发行版（内置 JRE + LibreOffice）并直接发布到 GitHub Releases。
 #
 # 触发：
-#   * 手动触发（Actions → release-portable → Run workflow）——主用法
+#   * 手动触发（Actions → release → Run workflow）——主用法
 #   * 推送 v* tag（兼容旧习惯）
 #
 # 打包机上的所有外部依赖都由本工作流自行准备，仓库里不需要提交大体积二进制：
@@ -50,7 +50,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-portable-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -84,10 +84,10 @@ jobs:
           echo "版本：${VER} / tag：${TAG}"
 
   # ---------------------------------------------------------------------------
-  # Windows x64 免安装绿色版
+  # Windows x64 免安装发行版
   # ---------------------------------------------------------------------------
   windows:
-    name: Windows x64 portable
+    name: Windows x64 release
     needs: prepare
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms != 'linux' }}
     runs-on: windows-latest
@@ -106,15 +106,15 @@ jobs:
           java-version: '21'
           cache: maven
 
-      - name: Cache portable-build binaries (JDK / LibreOffice MSI / LibreDWG / portable Python)
+      - name: Cache release-build binaries (JDK / LibreOffice MSI / LibreDWG / portable Python)
         uses: actions/cache@v4
         with:
-          path: tools/cache
-          key: ${{ runner.os }}-portable-${{ env.LO_VERSION }}-${{ hashFiles('pom.xml', 'server/pom.xml') }}
+          path: tools/deps
+          key: ${{ runner.os }}-release-${{ env.LO_VERSION }}-${{ hashFiles('pom.xml', 'server/pom.xml') }}
           restore-keys: |
-            ${{ runner.os }}-portable-${{ env.LO_VERSION }}-
+            ${{ runner.os }}-release-${{ env.LO_VERSION }}-
 
-      # 绿色版需要内置 LibreOffice（server/LibreOfficePortable/App/libreoffice）。
+      # 发行版需要内置 LibreOffice（server/LibreOfficePortable/App/libreoffice）。
       # 该目录约 800MB，不进 git，这里用官方二进制在打包机上重建：
       #   策略 1：官方 MSI + msiexec /a 解包
       #   策略 2：PortableApps 便携版 .paf.exe + 7z 解包
@@ -122,9 +122,9 @@ jobs:
         shell: pwsh
         run: ./.github/scripts/provision_libreoffice.ps1 -Version $env:LO_VERSION
 
-      - name: Build portable package
+      - name: Build release package
         shell: pwsh
-        run: ./tools/build-portable.ps1 -Version '${{ needs.prepare.outputs.version }}' -FetchFonts
+        run: ./tools/build-release.ps1 -Version '${{ needs.prepare.outputs.version }}' -FetchFonts
 
       - name: 显示产物与校验和
         shell: pwsh
@@ -135,7 +135,7 @@ jobs:
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ciewer-portable-windows-x64
+          name: ciewer-release-windows-x64
           path: |
             dist/*.zip
             dist/*.7z
@@ -144,10 +144,10 @@ jobs:
           compression-level: 0
 
   # ---------------------------------------------------------------------------
-  # Linux x64 免安装绿色版
+  # Linux x64 免安装发行版
   # ---------------------------------------------------------------------------
   linux:
-    name: Linux x64 portable
+    name: Linux x64 release
     needs: prepare
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms != 'windows' }}
     runs-on: ubuntu-22.04
@@ -167,20 +167,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends dpkg-dev unzip curl
 
-      - name: Cache portable-build binaries (JDK / LibreOffice deb / LibreDWG / portable Python)
+      - name: Cache release-build binaries (JDK / LibreOffice deb / LibreDWG / portable Python)
         uses: actions/cache@v4
         with:
-          path: tools/cache
-          key: ${{ runner.os }}-portable-${{ env.LO_VERSION }}-${{ hashFiles('pom.xml', 'server/pom.xml') }}
+          path: tools/deps
+          key: ${{ runner.os }}-release-${{ env.LO_VERSION }}-${{ hashFiles('pom.xml', 'server/pom.xml') }}
           restore-keys: |
-            ${{ runner.os }}-portable-${{ env.LO_VERSION }}-
+            ${{ runner.os }}-release-${{ env.LO_VERSION }}-
 
-      - name: Build portable package
+      - name: Build release package
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          chmod +x tools/build-portable.sh
-          ./tools/build-portable.sh --fetch-fonts
+          chmod +x tools/build-release.sh
+          ./tools/build-release.sh --fetch-fonts
 
       - name: 显示产物与校验和
         run: |
@@ -190,7 +190,7 @@ jobs:
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ciewer-portable-linux-x64
+          name: ciewer-release-linux-x64
           path: |
             dist/*.tar.gz
             dist/*.sha256
@@ -211,7 +211,7 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-          pattern: ciewer-portable-*
+          pattern: ciewer-release-*
 
       - name: 列出将发布的文件
         run: ls -lh artifacts
@@ -225,7 +225,7 @@ jobs:
         run: |
           set -euo pipefail
           {
-            echo "## Ciewer ${VERSION} 免安装绿色版"
+            echo "## Ciewer ${VERSION} 免安装发行版"
             echo
             echo "**解压即用，无需安装 Java 或 LibreOffice。**"
             echo
@@ -249,7 +249,7 @@ jobs:
             echo
             echo "### 构建"
             echo
-            echo "由 GitHub Actions \`release-portable\` 手工触发构建（run ${GITHUB_RUN_ID}），源码提交 \`${GITHUB_SHA:0:8}\`。"
+            echo "由 GitHub Actions \`release\` 手工触发构建（run ${GITHUB_RUN_ID}），源码提交 \`${GITHUB_SHA:0:8}\`。"
           } > release-notes.md
           cat release-notes.md
 
@@ -268,12 +268,12 @@ jobs:
 
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             echo "Release $TAG 已存在，更新说明并覆盖同名资产"
-            gh release edit "$TAG" --repo "$REPO" --title "Ciewer ${VERSION} 免安装绿色版" --notes-file release-notes.md
+            gh release edit "$TAG" --repo "$REPO" --title "Ciewer ${VERSION} 免安装发行版" --notes-file release-notes.md
           else
             gh release create "$TAG" \
               --repo "$REPO" \
               --target "$GITHUB_SHA" \
-              --title "Ciewer ${VERSION} 免安装绿色版" \
+              --title "Ciewer ${VERSION} 免安装发行版" \
               --notes-file release-notes.md \
               $DRAFT_FLAG
           fi

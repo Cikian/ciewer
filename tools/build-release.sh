@@ -1,11 +1,11 @@
 #!/bin/bash
 # =============================================================================
-#  Ciewer 免安装绿色版打包脚本（Linux x64 目标）
+#  Ciewer 免安装发行版打包脚本（Linux x64 目标）
 #
 #  用法（在仓库根目录执行）：
-#    ./tools/build-portable.sh                     # 完整构建
-#    ./tools/build-portable.sh --skip-build        # 复用已有 jar
-#    LO_VERSION=24.8.7 ./tools/build-portable.sh   # 指定 LibreOffice 版本
+#    ./tools/build-release.sh                     # 完整构建
+#    ./tools/build-release.sh --skip-build        # 复用已有 jar
+#    LO_VERSION=24.8.7 ./tools/build-release.sh   # 指定 LibreOffice 版本
 #
 #  产出：
 #    dist/Ciewer-<version>-linux-x64.tar.gz
@@ -47,25 +47,25 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DIST_DIR="${ROOT}/dist"
 STAGE_ROOT="${DIST_DIR}/staging"
 STAGE="${STAGE_ROOT}/${PKG_NAME}"
-CACHE_DIR="${ROOT}/tools/cache"
-FONTS_DIR="${FONTS_DIR:-${ROOT}/tools/cache/fonts}"
+DEPS_DIR="${ROOT}/tools/deps"
+FONTS_DIR="${FONTS_DIR:-${ROOT}/tools/deps/fonts}"
 # 默认与 Windows 侧内置的 LibreOffice 保持同一版本，保证两平台渲染一致。
 # Windows 侧当前内置 7.5.3.2（server/LibreOfficePortable），如需升级请两端一起升：
-#   LO_VERSION=25.8.7 ./tools/build-portable.sh
+#   LO_VERSION=25.8.7 ./tools/build-release.sh
 LO_VERSION="${LO_VERSION:-7.5.3.2}"
 
 step() { echo; echo "== $1"; }
 ok()   { echo "   $1"; }
 warn() { echo "   $1"; }
 
-mkdir -p "${CACHE_DIR}"
+mkdir -p "${DEPS_DIR}"
 
 # ---------------------------------------------------------------------------
 # 1. 准备 JDK 21（jlink 需要带 jmods 的完整 JDK）
 # ---------------------------------------------------------------------------
 step "准备 JDK 21（用于 jlink）"
 JDK_HOME=""
-for d in "${CACHE_DIR}"/jdk-21*; do
+for d in "${DEPS_DIR}"/jdk-21*; do
   if [ -x "${d}/bin/jlink" ]; then JDK_HOME="${d}"; break; fi
 done
 if [ -z "${JDK_HOME}" ] && [ -n "${JAVA_HOME:-}" ] && [ -x "${JAVA_HOME}/bin/jlink" ]; then
@@ -75,15 +75,15 @@ if [ -z "${JDK_HOME}" ] && [ -n "${JAVA_HOME:-}" ] && [ -x "${JAVA_HOME}/bin/jli
   esac
 fi
 if [ -z "${JDK_HOME}" ]; then
-  JDK_TGZ="${CACHE_DIR}/temurin21-jdk-linux-x64.tar.gz"
+  JDK_TGZ="${DEPS_DIR}/temurin21-jdk-linux-x64.tar.gz"
   if [ ! -f "${JDK_TGZ}" ]; then
     warn "下载 Temurin JDK 21（约 190MB）..."
     curl -fsSL -o "${JDK_TGZ}" \
       'https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse?project=jdk'
   fi
   warn "解压 JDK ..."
-  tar -xzf "${JDK_TGZ}" -C "${CACHE_DIR}"
-  JDK_HOME=$(find "${CACHE_DIR}" -maxdepth 2 -type d -name 'jdk-21*' | head -n 1)
+  tar -xzf "${JDK_TGZ}" -C "${DEPS_DIR}"
+  JDK_HOME=$(find "${DEPS_DIR}" -maxdepth 2 -type d -name 'jdk-21*' | head -n 1)
 fi
 if [ -z "${JDK_HOME}" ] || [ ! -x "${JDK_HOME}/bin/jlink" ]; then
   echo "[ERROR] 没有可用的 JDK 21（jlink 缺失）"; exit 1
@@ -98,9 +98,21 @@ JAR=$(ls "${ROOT}/server/target/Ciewer-${VERSION}.jar" 2>/dev/null | head -n 1 |
 if [ "${SKIP_BUILD}" -eq 0 ] || [ -z "${JAR}" ]; then
   export JAVA_HOME="${JDK_HOME}"
   export PATH="${JDK_HOME}/bin:${PATH}"
-  SETTINGS=""
-  [ -f "${ROOT}/settings-aliyun.xml" ] && SETTINGS="-s ${ROOT}/settings-aliyun.xml"
-  ( cd "${ROOT}" && mvn ${SETTINGS} -B -DskipTests -pl server package )
+  # Maven 设置 / 本地仓库：优先用本机已有配置，仓库自带的 settings-aliyun.xml 只是兜底
+  # （否则会把开发机自己的 <localRepository> 和私服镜像顶掉，依赖被重新下载到 ~/.m2）。
+  MVN_ARGS=()
+  if [ -n "${MAVEN_SETTINGS:-}" ]; then
+    MVN_ARGS+=("-s" "${MAVEN_SETTINGS}")
+  elif [ -f "${HOME}/.m2/settings.xml" ]; then
+    echo "   Maven settings: 本机默认（~/.m2/settings.xml）"
+  elif [ -f "${ROOT}/settings-aliyun.xml" ]; then
+    MVN_ARGS+=("-s" "${ROOT}/settings-aliyun.xml")
+  fi
+  if [ -n "${MAVEN_REPO_LOCAL:-}" ]; then
+    MVN_ARGS+=("-Dmaven.repo.local=${MAVEN_REPO_LOCAL}")
+    echo "   Maven 本地仓库: ${MAVEN_REPO_LOCAL}"
+  fi
+  ( cd "${ROOT}" && mvn "${MVN_ARGS[@]}" -B -DskipTests -pl server package )
   JAR="${ROOT}/server/target/Ciewer-${VERSION}.jar"
 fi
 [ -f "${JAR}" ] || { echo "[ERROR] 没有找到 jar：${JAR}"; exit 1; }
@@ -163,7 +175,7 @@ LO_URLS=(
   "https://download.documentfoundation.org/libreoffice/stable/${LO_VERSION}/deb/x86_64/LibreOffice_${LO_VERSION}_Linux_x86-64_deb.tar.gz"
 )
 
-LO_TGZ="${CACHE_DIR}/LibreOffice_${LO_VERSION}_Linux_x86-64_deb.tar.gz"
+LO_TGZ="${DEPS_DIR}/LibreOffice_${LO_VERSION}_Linux_x86-64_deb.tar.gz"
 if [ ! -s "${LO_TGZ}" ]; then
   for u in "${LO_URLS[@]}"; do
     warn "下载 ${u}"
@@ -180,7 +192,7 @@ if [ ! -s "${LO_TGZ}" ]; then
   exit 1
 fi
 
-WORK="${CACHE_DIR}/lo-work"
+WORK="${DEPS_DIR}/lo-work"
 rm -rf "${WORK}"; mkdir -p "${WORK}/debs" "${WORK}/prefix"
 tar -xzf "${LO_TGZ}" -C "${WORK}/debs"
 if command -v dpkg-deb >/dev/null 2>&1; then
@@ -267,7 +279,7 @@ if [ "${SKIP_CAD}" -eq 0 ]; then
   step "内置 CAD 免费方案依赖（LibreDWG + 便携 Python）"
 
   # ---- 7.1 libreoffice 之外的 C 工具：dwg2dxf ----
-  LRDWG_SRC="${CACHE_DIR}/libredwg-${LIBREDWG_VERSION}.tar.xz"
+  LRDWG_SRC="${DEPS_DIR}/libredwg-${LIBREDWG_VERSION}.tar.xz"
   if [ ! -s "${LRDWG_SRC}" ]; then
     warn "下载 LibreDWG ${LIBREDWG_VERSION} 源码（约 11MB）..."
     # GNU 官方镜像优先（国内可直连、比 GitHub Release 稳定），最后回退 GitHub
@@ -285,7 +297,7 @@ if [ "${SKIP_CAD}" -eq 0 ]; then
   fi
   [ -s "${LRDWG_SRC}" ] || warn "LibreDWG 源码下载失败（可手工放到 ${LRDWG_SRC} 后重跑）"
 
-  LRDWG_OUT="${CACHE_DIR}/libredwg-bin"
+  LRDWG_OUT="${DEPS_DIR}/libredwg-bin"
   if [ ! -x "${LRDWG_OUT}/dwg2dxf" ]; then
     rm -rf "${LRDWG_OUT}"; mkdir -p "${LRDWG_OUT}"
 
@@ -297,8 +309,8 @@ if [ "${SKIP_CAD}" -eq 0 ]; then
         (sudo -n apt-get install -y -qq build-essential pkg-config >/dev/null 2>&1 \
           || apt-get install -y -qq build-essential pkg-config >/dev/null 2>&1) || true
       fi
-      rm -rf "${CACHE_DIR}/lw-build" && mkdir -p "${CACHE_DIR}/lw-build"
-      ( cd "${CACHE_DIR}/lw-build" && tar xf "${LRDWG_SRC}" && cd "libredwg-${LIBREDWG_VERSION}" \
+      rm -rf "${DEPS_DIR}/lw-build" && mkdir -p "${DEPS_DIR}/lw-build"
+      ( cd "${DEPS_DIR}/lw-build" && tar xf "${LRDWG_SRC}" && cd "libredwg-${LIBREDWG_VERSION}" \
         && ./configure --disable-bindings --disable-python --disable-werror --without-perl --disable-shared >/dev/null \
         && make -C src -j"$(nproc)" >/dev/null 2>&1 \
         && make -C programs -j"$(nproc)" >/dev/null 2>&1 && strip programs/dwg2dxf \
@@ -309,7 +321,7 @@ if [ "${SKIP_CAD}" -eq 0 ]; then
     if command -v docker >/dev/null 2>&1; then
       ok "用 docker 镜像 ${LIBREDWG_BUILD_IMAGE} 编译 dwg2dxf（保证 glibc 基线）"
       # 注意：20.04 等已 EOL 的基础镜像里 apt 源会 404，这里自动切到 old-releases 重试一次。
-      if docker run --rm -v "${CACHE_DIR}:/w" -w /w "${LIBREDWG_BUILD_IMAGE}" bash -lc "
+      if docker run --rm -v "${DEPS_DIR}:/w" -w /w "${LIBREDWG_BUILD_IMAGE}" bash -lc "
         set -e
         export DEBIAN_FRONTEND=noninteractive
         if ! apt-get update -qq >/dev/null 2>&1; then
@@ -361,9 +373,9 @@ EOF
   fi
 
   # ---- 7.2 便携 Python（python-build-standalone，自带 pip，可重定位）----
-  PY_CACHE="${CACHE_DIR}/python-linux"
-  if [ ! -x "${PY_CACHE}/bin/python3" ]; then
-    PY_TGZ="${CACHE_DIR}/python-standalone.tar.gz"
+  PY_DEPS="${DEPS_DIR}/python-linux"
+  if [ ! -x "${PY_DEPS}/bin/python3" ]; then
+    PY_TGZ="${DEPS_DIR}/python-standalone.tar.gz"
     if [ ! -s "${PY_TGZ}" ]; then
       warn "下载便携 CPython（约 65MB）..."
       # GitHub Release 在部分网络下很慢/会被重置，加两个常见代理做兜底
@@ -378,33 +390,33 @@ EOF
       done
     fi
     if [ -s "${PY_TGZ}" ]; then
-      rm -rf "${PY_CACHE}" "${CACHE_DIR}/py-extract"; mkdir -p "${CACHE_DIR}/py-extract"
-      tar xzf "${PY_TGZ}" -C "${CACHE_DIR}/py-extract" && mv "${CACHE_DIR}/py-extract/python" "${PY_CACHE}"
-      rm -rf "${CACHE_DIR}/py-extract"
+      rm -rf "${PY_DEPS}" "${DEPS_DIR}/py-extract"; mkdir -p "${DEPS_DIR}/py-extract"
+      tar xzf "${PY_TGZ}" -C "${DEPS_DIR}/py-extract" && mv "${DEPS_DIR}/py-extract/python" "${PY_DEPS}"
+      rm -rf "${DEPS_DIR}/py-extract"
     else
       warn "便携 Python 下载失败，跳过内置；CAD 预览将依赖系统 python3 + ezdxf/pymupdf"
     fi
   fi
-  if [ -x "${PY_CACHE}/bin/python3" ] && [ ! -f "${PY_CACHE}/.ciewer-cad-ready" ]; then
+  if [ -x "${PY_DEPS}/bin/python3" ] && [ ! -f "${PY_DEPS}/.ciewer-cad-ready" ]; then
     warn "安装 CAD python 依赖（ezdxf / pymupdf）..."
     # pymupdf 固定 1.24.x：2.x 会拖进 onnxruntime/pymupdf-layout，体积翻倍
     # pillow 必须装：ezdxf 的 pymupdf 渲染后端内部会 import PIL
-    "${PY_CACHE}/bin/python3" -m pip install --no-warn-script-location --disable-pip-version-check -q \
+    "${PY_DEPS}/bin/python3" -m pip install --no-warn-script-location --disable-pip-version-check -q \
       ezdxf 'pymupdf==1.24.14' pillow || warn "pip 安装失败，CAD 预览可能不可用"
-    rm -rf "${PY_CACHE}"/lib/python3.*/site-packages/pip* 2>/dev/null || true
+    rm -rf "${PY_DEPS}"/lib/python3.*/site-packages/pip* 2>/dev/null || true
     # ---- 瘦身：删掉开发头文件/文档/Tk/测试包（约省 30MB）----
     # 注意：不要用 strip 处理 libpython3.12.so / bin/python3.12！
     # python-build-standalone 的这两个文件 strip 后会丢符号版本信息，
     # 表现为 "no version information available" + "undefined symbol"，直接跑不起来。
-    rm -rf "${PY_CACHE}/include" "${PY_CACHE}/share" 2>/dev/null || true
-    rm -rf "${PY_CACHE}"/lib/python3.*/{test,idlelib,turtledemo,tkinter,ensurepip,lib2to3} 2>/dev/null || true
-    rm -rf "${PY_CACHE}"/lib/{tcl,tk}* "${PY_CACHE}"/bin/{idle3*,2to3*,pydoc3*} 2>/dev/null || true
-    find "${PY_CACHE}" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
-    touch "${PY_CACHE}/.ciewer-cad-ready"
+    rm -rf "${PY_DEPS}/include" "${PY_DEPS}/share" 2>/dev/null || true
+    rm -rf "${PY_DEPS}"/lib/python3.*/{test,idlelib,turtledemo,tkinter,ensurepip,lib2to3} 2>/dev/null || true
+    rm -rf "${PY_DEPS}"/lib/{tcl,tk}* "${PY_DEPS}"/bin/{idle3*,2to3*,pydoc3*} 2>/dev/null || true
+    find "${PY_DEPS}" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
+    touch "${PY_DEPS}/.ciewer-cad-ready"
   fi
-  if [ -x "${PY_CACHE}/bin/python3" ]; then
+  if [ -x "${PY_DEPS}/bin/python3" ]; then
     mkdir -p "${STAGE}/python"
-    cp -a "${PY_CACHE}/." "${STAGE}/python/"
+    cp -a "${PY_DEPS}/." "${STAGE}/python/"
     if "${STAGE}/python/bin/python3" -c "import ezdxf, fitz" >/dev/null 2>&1; then
       ok "便携 Python: ezdxf + pymupdf 就绪（$(du -sm "${STAGE}/python" | cut -f1) MB）"
     else
@@ -422,7 +434,7 @@ fi
 # 8. 说明文件
 # ---------------------------------------------------------------------------
 cat > "${STAGE}/README.txt" <<EOF
-Ciewer ${VERSION} 免安装绿色版（Linux x64）
+Ciewer ${VERSION} 免安装发行版（Linux x64）
 =================================================
 
 一、启动
@@ -487,5 +499,5 @@ ok "输出: ${OUT} ($(du -m "${OUT}" | cut -f1) MB)"
 if [ "${KEEP_STAGING}" -eq 0 ]; then rm -rf "${STAGE}"; fi
 
 echo
-echo "绿色版构建完成：${OUT}"
+echo "发行版构建完成：${OUT}"
 cat "${OUT}.sha256"

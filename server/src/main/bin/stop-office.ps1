@@ -35,7 +35,7 @@ foreach ($candidate in @($DeployRoot, (Join-Path $DeployRoot '..'))) {
 function Get-ConfiguredPorts {
     param([string]$Root)
 
-    # 环境变量优先（绿色版启动脚本就是用 KK_OFFICE_PORTS 覆盖端口的）
+    # 环境变量优先（发行版启动脚本就是用 KK_OFFICE_PORTS 覆盖端口的）
     $envPorts = $env:KK_OFFICE_PORTS
     if ($envPorts) {
         $parsedEnv = @()
@@ -73,7 +73,7 @@ function Get-OfficeProcessIds {
     $ids = New-Object 'System.Collections.Generic.HashSet[int]'
 
     # 规则 1：监听 UNO 端口的进程
-    # 注意：不能见端口就杀。绿色版可能与别的 Ciewer 实例（或用户自己的 LibreOffice）
+    # 注意：不能见端口就杀。发行版可能与别的 Ciewer 实例（或用户自己的 LibreOffice）
     # 共用同一批端口，只要对方的可执行路径可读且不在本包目录下，就不属于我们，直接跳过。
     foreach ($port in $ConfiguredPorts) {
         Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
@@ -126,7 +126,7 @@ if ($Ports.Count -eq 0) {
 }
 
 # LibreOffice 安装目录候选
-#   <root>/libreoffice                           绿色版标准目录（Windows / Linux 统一）
+#   <root>/libreoffice                           发行版标准目录（Windows / Linux 统一）
 #   <root>/LibreOfficePortable                   历史便携版外壳目录
 #   <root>/LibreOfficePortable/App/libreoffice   历史便携版实际安装目录
 # 同时兼容脚本被放在 <root>/bin 下调用的情况（多查一层 ..）

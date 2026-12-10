@@ -1,13 +1,13 @@
 #!/bin/bash
 #
 #############################
-# Ciewer 绿色版 Linux 运行环境自检
+# Ciewer 发行版 Linux 运行环境自检
 #
 # 在启动前执行，检查内置运行时与 LibreOffice 在这台机器上是否可用：
 #   ./check-env.sh
 #
 # 检查项：
-#   1. glibc 版本（绿色版按 Ubuntu 20.04 / glibc 2.31 基线构建）
+#   1. glibc 版本（发行版按 Ubuntu 20.04 / glibc 2.31 基线构建）
 #   2. 内置 JRE 能否执行
 #   3. 内置 LibreOffice 的动态库依赖是否齐全
 #   4. 内置字体目录是否存在（缺失会导致 Office 转 PDF 跑版）
@@ -46,7 +46,7 @@ pkg_hint() {
   fi
 }
 
-echo "== Ciewer 绿色版环境自检 =="
+echo "== Ciewer 发行版环境自检 =="
 echo "包目录：${APP_HOME}"
 echo ""
 

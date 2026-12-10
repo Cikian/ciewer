@@ -14,7 +14,7 @@
 </div>
 
 > **⚠️ 重构进行中**：`master` 分支正在重写，接口、目录结构与配置项都可能变动，暂不建议直接用于生产。
-> 需要立刻能跑的版本，请用 [Releases](https://github.com/Cikian/ciewer/releases) 里的免安装绿色版。
+> 需要立刻能跑的版本，请用 [Releases](https://github.com/Cikian/ciewer/releases) 里的免安装发行版。
 
 ## 项目简介
 
@@ -47,7 +47,7 @@ Ciewer 把「各种格式的文件」统一成「浏览器能看的东西」：
 
 ## 快速开始
 
-### 方式一：免安装绿色版（推荐）
+### 方式一：免安装发行版（推荐）
 
 到 [Releases](https://github.com/Cikian/ciewer/releases) 下载对应平台的压缩包，解压即用，**目标机不需要装 Java，也不需要装 LibreOffice**。
 
@@ -80,7 +80,7 @@ java -Dfile.encoding=UTF-8 -jar server/target/Ciewer-*.jar
 ### 方式三：Docker
 
 ```bash
-mvn -q -pl server -DskipTests package          # 先产出 server/target/Ciewer-*.tar.gz
+mvn -q -pl server -DskipTests package          # 先产出 server/target/Ciewer-*.jar
 docker build -t ciewer:5.1.0 .                 # 基础镜像构建见 docker/ciewer-base/README.md
 docker run -p 8012:8012 ciewer:5.1.0
 ```
@@ -160,11 +160,11 @@ String preview = "http://127.0.0.1:8012/onlinePreview?url="
 | `KK_SERVER_PORT` | `8012` | 服务端口 |
 | `KK_OFFICE_PREVIEW_TYPE` | `pdf` | Office/PDF 预览模式：`pdf` 或 `image`（大文件转图更省流量，内网转 pdf 更快） |
 | `KK_OFFICE_PORTS` | `2001,2002` | LibreOffice 进程端口池 |
-| `KK_OFFICE_KILL_EXISTING` | `true` | 启动时是否清掉已有的 `soffice`（桌面在编辑 Office 的机器上建议设 `false`，绿色版默认就是 `false`） |
+| `KK_OFFICE_KILL_EXISTING` | `true` | 启动时是否清掉已有的 `soffice`（桌面在编辑 Office 的机器上建议设 `false`，发行版默认就是 `false`） |
 | `KK_TRUST_HOST` / `KK_NOT_TRUST_HOST` | `default` | 受信 / 不受信域名，用于限制预览源 |
 | `KK_BASE_URL` | `default` | 服务对外地址（反代、子路径部署时配置） |
 | `WATERMARK_*` | 空 | 水印文案、字体、颜色、透明度、间距、角度 |
-| `cad.conversionmodule` | `1` | CAD 转换模块：`1` = Aspose（未授权有水印），`3` = 免费方案（LibreDWG `dwg2dxf` + Python `ezdxf`/`pymupdf`，绿色版内置） |
+| `cad.conversionmodule` | `1` | CAD 转换模块：`1` = Aspose（未授权有水印），`3` = 免费方案（LibreDWG `dwg2dxf` + Python `ezdxf`/`pymupdf`，发行版内置） |
 
 > `file.upload.disable` 默认 `true`：演示用上传/建目录/删除接口默认全部关闭。
 
@@ -178,19 +178,19 @@ server/
   src/main/bin/                     本地与发行包共用的启动/停止脚本
   src/main/config/                  运行时配置 application.properties
 tools/
-  build-portable.ps1|.sh            免安装绿色版打包脚本（Windows / Linux）
-  smoke-portable.ps1                绿色版验收脚本（解压后真跑一遍预览）
+  build-release.ps1|.sh            免安装发行版打包脚本（Windows / Linux）
+  smoke-release.ps1                发行版验收脚本（解压后真跑一遍预览）
 tests/e2e/                          Playwright E2E 与测试样本
 doc/                                设计文档、接入说明、打包手册
-.github/workflows/                  CI（构建体检 + 手动绿色版打包发布）
+.github/workflows/                  CI（构建体检 + 手动发行版打包发布）
 ```
 
 ## 打包与发布
 
-绿色版由 CI 手动触发出包，产物直接挂到 GitHub Releases：
+发行版由 CI 手动触发出包，产物直接挂到 GitHub Releases：
 
 ```
-Actions → release-portable → Run workflow
+Actions → release → Run workflow
    version           版本号（留空取 pom.xml）
    platforms         both / windows / linux
    draft             先发草稿
@@ -198,15 +198,20 @@ Actions → release-portable → Run workflow
 ```
 
 工作流会自行准备打包机上的 JDK、LibreOffice（官方 MSI 解包或便携版）、LibreDWG、便携 Python 与中文字体，
-仓库里不需要提交这些大体积二进制。本地同样可跑：`pwsh -File tools/build-portable.ps1 -FetchFonts`（产物在 `dist/`，已 gitignore）。
+仓库里不需要提交这些大体积二进制。本地同样可跑：`pwsh -File tools/build-release.ps1 -FetchFonts`（产物在 `dist/`，已 gitignore）。
+
+**发行版只有一种产物**：`dist/` 下内置 JRE + LibreOffice + 字体 + CAD 依赖的压缩包（`Ciewer-<ver>-windows-x64.{7z|zip}`、
+`Ciewer-<ver>-linux-x64.tar.gz`）及其 `.sha256`。正式发布必须**同时**包含 Windows x64 与 Linux x64 两份，
+`platforms` 默认就是 `both`；只出单平台视为内部试用包，不挂 Release。
+`mvn package` 现在只产出 `server/target/Ciewer-<ver>.jar`（旧 maven-assembly 的 zip/tar.gz 已移除）。
 
 ## 文档索引
 
 | 文档 | 内容 |
 | --- | --- |
 | [doc/文件预览-Ciewer接入说明.md](doc/文件预览-Ciewer接入说明.md) | 接入方视角：URL 编码、鉴权、跨域、常见坑 |
-| [doc/绿色版使用与重新打包手册.md](doc/绿色版使用与重新打包手册.md) | 发行包怎么用、怎么重打 |
-| [doc/绿色版打包方案.md](doc/绿色版打包方案.md) | 打包设计（目录约定、体积、CAD 依赖） |
+| [doc/发行版使用与重新打包手册.md](doc/发行版使用与重新打包手册.md) | 发行包怎么用、怎么重打 |
+| [doc/发行版打包方案.md](doc/发行版打包方案.md) | 打包设计（目录约定、体积、CAD 依赖） |
 | [doc/CAD免费预览方案.md](doc/CAD免费预览方案.md) | DWG → DXF → PDF 链路与两个外部依赖 |
 | [tools/README.md](tools/README.md) | 打包/验收脚本参数 |
 | [SECURITY.md](SECURITY.md) · [SECURITY_CONFIG.md](SECURITY_CONFIG.md) | 安全策略与加固配置 |

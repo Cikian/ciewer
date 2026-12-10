@@ -365,27 +365,12 @@
                     </execution>
                 </executions>
             </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-assembly-plugin</artifactId>
-                <version>3.4.2</version>
-                <configuration>
-                    <appendAssemblyId>false</appendAssemblyId>
-                    <descriptors>
-                        <descriptor>src/main/assembly/dist-win32.xml</descriptor>
-                        <descriptor>src/main/assembly/dist-linux.xml</descriptor>
-                    </descriptors>
-                </configuration>
-                <executions>
-                    <execution>
-                        <id>make-assembly</id>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>single</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
+            <!--
+                maven-assembly-plugin 已于 2026-12 移除：它顺带产出的
+                server/target/Ciewer-<ver>.zip / .tar.gz 只含 bin/config/log/jar(+Windows 的 LibreOffice)，不含 JRE、字体、
+                CAD 依赖，容易被误当成发行版。真正的发行版由 tools/build-release.ps1 / .sh 组装到 dist/。
+                镜像 / 直接跑 jar 的路径改用 server/target/Ciewer-<ver>.jar 即可。
+            -->
         </plugins>
     </build>
 </project>

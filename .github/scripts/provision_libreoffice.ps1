@@ -2,20 +2,20 @@
     在 CI 打包机上准备内置 LibreOffice 目录树：
         <repo>/server/LibreOfficePortable/App/libreoffice/
 
-    背景：绿色版发行包要求包内自带 LibreOffice（约 800MB），该目录太大、
+    背景：发行版要求包内自带 LibreOffice（约 800MB），该目录太大、
     不适合进 git；本脚本在打包机上按官方二进制重建它。
 
     策略（按顺序尝试，任一成功即停）：
       1) 官方 Windows MSI + `msiexec /a`（administrative install，与安装版目录一致）
       2) PortableApps 便携版 .paf.exe + 7z 解包（目录结构与仓库原有便携版一致）
-    下载物统一缓存在 tools/cache/lo-msi（工作流会缓存该目录，第二次起直接命中）。
+    下载物统一缓存在 tools/deps/lo-msi（工作流会缓存该目录，第二次起直接命中）。
 
     用法：pwsh -File .github/scripts/provision_libreoffice.ps1 -Version 7.5.3.2
 #>
 [CmdletBinding()]
 param(
     [string]$Version     = '7.5.3.2',
-    [string]$CacheDir    = 'tools/cache/lo-msi',
+    [string]$CacheDir    = 'tools/deps/lo-msi',
     [string]$Destination = 'server/LibreOfficePortable/App/libreoffice'
 )
 

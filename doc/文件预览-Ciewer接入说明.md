@@ -42,64 +42,65 @@ Ciewer 是 Apache-2.0 开源的文档在线预览服务，用 LibreOffice/OpenOf
 | 5.0.x | **JDK 21** | 新版本，安全补丁与新格式支持更全；需要单独装 JDK 21，不影响业务后端 |
 
 Ciewer 是**独立进程**，与业务后端（JEECG-Boot / Java 8）互不影响。它需要
-LibreOffice（Windows 发行包已内置 Portable 版；Linux 启动脚本会自动安装）。
+LibreOffice——免安装发行版已内置（包内 `libreoffice\`），目标机不需要另装；自己从源码跑时才需要宿主机有 `soffice`。
 
-### 2.1.1 本机当前部署（2026-10-22 已完成）
+### 2.1.1 用发行版部署（推荐，Windows 示例）
 
-| 项 | 值 |
+发行版在 [Releases](https://github.com/Cikian/ciewer/releases) 下载；本地打包产物在 `dist/`：
+`Ciewer-<ver>-windows-x64.{7z|zip}`、`Ciewer-<ver>-linux-x64.tar.gz`（各带 `.sha256`）。
+包内自带精简 JRE 21、LibreOffice、中文字体与 CAD 依赖，目标机**不需要装 Java，也不需要装 LibreOffice**。
+
+| 项 | 值（示例，按实际环境替换 `<ver>` 与路径） |
 |---|---|
-| 源码 | `E:\CProject\Open-Source\Ciewer`（v5.0.3） |
-| 编译 JDK | `D:\Develop\jdk\jdk-25.0.1`（v5.0.3 要求 JDK 21+；业务后端仍用 Java 8，互不影响） |
-| 发行包 | `E:\CProject\Open-Source\Ciewer\server\target\Ciewer-5.0.3.zip` |
-| 部署目录 | `E:\CProject\Open-Source\Ciewer\deploy\Ciewer-5.0.3` |
-| 启动脚本 | `start-ciewer.bat`（已放入启动文件夹，登录后自动拉起） |
-| 停止脚本 | `stop-ciewer.bat` |
-| 访问地址 | `http://127.0.0.1:8012` |
-| 日志 | `E:\CProject\Open-Source\Ciewer\deploy\Ciewer-5.0.3\log\Ciewer.log` |
-
-编译命令（源码根目录执行；本机 Maven 默认走 Maven Central 很慢，已用阿里云镜像）：
+| 发行包 | `dist\Ciewer-<ver>-windows-x64.zip`，或 Releases 下载 |
+| 解压目录 | `D:\Tools\Ciewer-<ver>-windows-x64`（不要解压到源码仓库里，也别放只读共享盘） |
+| 启动 | `bin\startup.bat`（前台，控制台看日志）／`bin\startup.bat bg`（后台，日志 `log\Ciewer.log`） |
+| 停止 | `bin\shutdown.bat` |
+| 配置 | `<解压目录>\config\application.properties` |
+| 访问 | `http://127.0.0.1:8012` |
+| 运行数据 | `file\`（预览缓存，每日 3 点自动清理）、`data\`、`log\`，全部留在包内 |
 
 ```powershell
-$env:JAVA_HOME='D:\Develop\jdk\jdk-25.0.1'
-$env:Path="$env:JAVA_HOME\bin;$env:Path"
-mvn -s settings-aliyun.xml -B -DskipTests clean package
+# 1. 解压（路径含中文/空格也没问题，脚本按 %~dp0 定位包根）
+Expand-Archive dist\Ciewer-<ver>-windows-x64.zip -DestinationPath D:\Tools
+
+# 2. 配 trust.host（v5.0.3 起默认是空列表，会拒绝所有预览，表现是 403）
+#    trust.host = *                        # 内网自用：放开全部来源
+#    trust.host = 127.0.0.1,example.com    # 或只放行业务系统所在主机/IP
+
+# 3. 启动并验证
+D:\Tools\Ciewer-<ver>-windows-x64\bin\startup.bat
+(Invoke-WebRequest 'http://127.0.0.1:8012/' -UseBasicParsing).StatusCode   # 期望 200
 ```
 
-> v5.0.3 的 `server/pom.xml` 里有一个 `aspose-maven-repository`（只提供 `aspose-cad`）。
-> 本机构建时已把该 jar 预装到本地 Maven 仓库，并用 `settings-aliyun.xml` 走阿里云镜像；
-> 若换机器重新构建，需要按同样方式处理，否则 Maven 会长时间卡在 aspose 仓库。
+开机自启：把 `startup.bat bg` 的快捷方式放进「启动」文件夹（不要用 `start` 弹黑窗）；
+生产环境建议用 NSSM/WinSW 注册成 Windows 服务。停止一律用 `shutdown.bat`：它会先让 Spring 优雅关闭，
+再兜底清掉残留的 `soffice`，避免包内 `libreoffice\` 被占用、下次无法覆盖升级。
 
-### 2.2 Windows 部署（本项目开发/内网 Windows 服务器）
+> 同一端口只能跑一个实例：`startup.bat` 发现端口已被监听时，会直接打开浏览器然后退出。
 
-1. 准备 Ciewer 发行包（本机是自编译 v5.0.3，内置 `LibreOfficePortable`）；
-2. 解压到例如 `E:\CProject\Open-Source\Ciewer\deploy\Ciewer-5.0.3`；
-3. 用 JDK 21+ 启动（本机用 `start-ciewer.bat`，内部固定 JDK 25）；
-4. 浏览器打开 `http://127.0.0.1:8012/`，能看到 Ciewer 首页即成功；
-5. **v5.0.3 必须配置 `trust.host`**：默认是空列表，会拒绝所有预览（表现是 403）。
-   本机配置为 `trust.host = 127.0.0.1,localhost`；生产改成业务系统所在主机/IP。
-6. 把服务注册为开机启动（本机已用「启动文件夹快捷方式」实现；生产建议用 NSSM/WinSW 注册为 Windows 服务）。
-
-### 2.3 Linux / Docker 部署
+### 2.2 Linux / Docker 部署
 
 ```bash
-# Docker（最简单；镜像内已带 LibreOffice）
+# Docker：镜像内已有 JRE 21 + LibreOffice + 中文字体，只需把 jar 与配置打进去（见仓库根 Dockerfile）
 docker run -d --name ciewer \
   -p 8012:8012 \
   -e TZ=Asia/Shanghai \
-  keking/ciewer:4.4.0
+  keking/ciewer:5.1.0
 ```
 
-或使用发行包：
+或直接用发行版：
 
 ```bash
-unzip Ciewer-4.4.0.zip -d /opt/ciewer
-cd /opt/ciewer/bin
-./startup.sh
+tar -xzf Ciewer-<ver>-linux-x64.tar.gz -C /opt      # 用 tar 而不是解压工具，保留 755 权限位
+cd /opt/Ciewer-<ver>-linux-x64/bin
+./check-env.sh && ./startup.sh                      # 先自检 glibc / LibreOffice 动态库 / 字体 / 端口
 ```
 
+> Linux 发行版要求 glibc ≥ 2.31（Ubuntu 20.04 / Debian 11 / UOS 桌面版及以上）。
 > 生产建议给 Ciewer 配独立域名/端口，只在内网开放；不要直接暴露到公网。
 
-### 2.4 关键配置
+### 2.3 关键配置
 
 Ciewer 的配置文件在 `config/application.properties`（不同版本路径略有差异）：
 
@@ -116,92 +117,30 @@ trust.host = 127.0.0.1,localhost
 > （例如 `http://<业务后端IP>:9802/api/sys/common/static/...`）。
 > 如果 Ciewer 跑在 Docker 或另一台机器上，业务后端地址不能是 `127.0.0.1`。
 
-### 2.5 修改源码后重新编译部署
+### 2.4 改源码后怎么重新出包
 
-先判断改了什么，选最省事的方式：
-
-| 改动类型 | 做法 |
-|---|---|
-| 只改了 Java 代码 | 重新 `mvn package`，**只替换 `bin\Ciewer-5.0.3.jar`**（最快，不重拷 0.7GB LibreOffice） |
-| 改了 `src/main/config`、静态页面、依赖 | 用完整 `Ciewer-5.0.3.zip` 重新部署 |
-| 只改 `config/application.properties` | **不用编译**，直接改部署目录下的配置，Ciewer 会自动重载（约 5 秒） |
-
-#### 方法 A：一键脚本（推荐）
-
-源码根目录已提供 `rebuild-and-deploy.ps1`：
+需要 **JDK 21** 与 Maven。`mvn package` 现在**只产出** `server/target/Ciewer-<ver>.jar`
+（旧 maven-assembly 顺带打的 zip/tar.gz 已于 2026-12 移除，它们不含 JRE/字体/CAD 依赖，不算发行版）。
+要出完整发行版：
 
 ```powershell
-cd E:\CProject\Open-Source\Ciewer
-
-# 只改了 Java 代码（最常用）
-.\rebuild-and-deploy.ps1
-
-# 改了配置/静态资源/依赖，用完整发行包重新部署
-.\rebuild-and-deploy.ps1 -Full
-
-# 已经编译过，只做部署（替换 jar + 重启）
-.\rebuild-and-deploy.ps1 -SkipBuild
-```
-
-脚本会自动：
-
-1. 用 JDK 25 执行 `mvn -s settings-aliyun.xml -B -DskipTests clean package`；
-2. 停掉 8012 上的 Ciewer；
-3. 把旧 `config/application.properties` 和旧 jar 备份到 `deploy\backup-yyyyMMdd-HHmmss`；
-4. 默认只替换 jar；`-Full` 才解压完整 zip 并恢复原 config；
-5. 启动服务并轮询 `http://127.0.0.1:8012/` 直到返回 200；
-6. 失败时打印日志路径，旧版本仍在备份目录，可回滚。
-
-#### 方法 B：手动执行
-
-```powershell
-# 1. 编译（必须 JDK 21+；本机用 JDK 25）
-$env:JAVA_HOME='D:\Develop\jdk\jdk-25.0.1'
+$env:JAVA_HOME='D:\Develop\jdk\jdk-25.0.1'      # 本机用 JDK 25；21+ 均可
 $env:Path="$env:JAVA_HOME\bin;$env:Path"
-cd E:\CProject\Open-Source\Ciewer
-mvn -s settings-aliyun.xml -B -DskipTests clean package
 
-# 产物：
-#   server\target\Ciewer-5.0.3.jar
-#   server\target\Ciewer-5.0.3.zip
-
-# 2. 停服务
-E:\CProject\Open-Source\Ciewer\deploy\Ciewer-5.0.3\stop-ciewer.bat
-
-# 3. 备份配置（重要！新 zip 里的 config 是默认值，trust.host 为空会 403）
-$deploy='E:\CProject\Open-Source\Ciewer\deploy\Ciewer-5.0.3'
-$bak="E:\CProject\Open-Source\Ciewer\deploy\backup-$(Get-Date -Format yyyyMMdd-HHmmss)"
-New-Item -ItemType Directory -Force -Path $bak | Out-Null
-Copy-Item "$deploy\config\application.properties" "$bak\" -Force
-Copy-Item "$deploy\bin\Ciewer-5.0.3.jar" "$bak\" -Force
-
-# 4a. 只改代码：替换 jar
-Copy-Item "E:\CProject\Open-Source\Ciewer\server\target\Ciewer-5.0.3.jar" `
-          "$deploy\bin\Ciewer-5.0.3.jar" -Force
-
-# 4b. 完整部署（改配置/静态资源/依赖时）
-$tmp='E:\CProject\Open-Source\Ciewer\deploy\_extract'
-Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
-Expand-Archive 'E:\CProject\Open-Source\Ciewer\server\target\Ciewer-5.0.3.zip' -DestinationPath $tmp -Force
-Copy-Item "$tmp\Ciewer-5.0.3\*" $deploy -Recurse -Force
-Copy-Item "$bak\application.properties" "$deploy\config\application.properties" -Force
-Remove-Item $tmp -Recurse -Force
-
-# 5. 启动
-E:\CProject\Open-Source\Ciewer\deploy\Ciewer-5.0.3\start-ciewer.bat
-
-# 6. 验证
-(Invoke-WebRequest 'http://127.0.0.1:8012/' -UseBasicParsing).StatusCode
+mvn -s settings-aliyun.xml -B -DskipTests -pl server package   # 只编 jar
+pwsh -File tools/build-release.ps1 -FetchFonts                 # 出发行版 → dist/
 ```
+
+验证顺序：解压到**另一个目录**跑起来看效果，再停旧实例、切目录与快捷方式。
+不要在生产目录里原地替换 jar——那是以前本机部署脚本的做法，已废弃。
 
 #### 编译踩坑提醒
 
 - **必须让 Maven 用 JDK 21+**：先看 `mvn -version` 的 Java version，是 1.8 就会报
   `release version 21 not supported`。
-- **aspose-cad 不在 Maven Central**：v5.0.3 的 `server/pom.xml` 有一个
-  `aspose-maven-repository`，Maven 会为每个依赖先访问它，网络慢时会卡很久。
-  本机已把 `aspose-cad-25.10.jar` 预装到本地 Maven 仓库，并用
-  `settings-aliyun.xml` 走阿里云镜像。换机器时按下面处理：
+- **aspose-cad 不在 Maven Central**：`server/pom.xml` 有一个 `aspose-maven-repository`，Maven 会为每个依赖先访问它，
+  网络慢时会卡很久。本机已把 `aspose-cad-25.10.jar` 预装到本地 Maven 仓库，并用 `settings-aliyun.xml` 走阿里云镜像。
+  换机器时按下面处理：
   ```powershell
   # 下载（约 40MB）
   curl.exe -L -o aspose-cad-25.10.jar `
@@ -210,23 +149,13 @@ E:\CProject\Open-Source\Ciewer\deploy\Ciewer-5.0.3\start-ciewer.bat
   mvn install:install-file -Dfile=aspose-cad-25.10.jar `
     -DgroupId=com.aspose -DartifactId=aspose-cad -Dversion=25.10 -Dpackaging=jar
   ```
-- **不要覆盖 `config/application.properties`**：里面 `trust.host=127.0.0.1,localhost`
-  是本机能预览的关键；新包默认是空值，覆盖后会全部 403。
-- **只改代码时不要重拷 `LibreOfficePortable`**：0.7GB，完全没必要。
-- **版本升级**（如 5.0.3 → 5.0.4）时，jar 名、部署目录名、脚本里的
-  `Ciewer-5.0.3.jar` 都要同步改。
+- **不要覆盖目标机的 `config/application.properties`**：`trust.host` 是本机能预览的关键，
+  新包默认空值，覆盖后全部 403。
 
 #### 回滚
 
-```powershell
-# 停服务
-...\stop-ciewer.bat
-# 把备份里的 jar / application.properties 拷回
-Copy-Item ...\backup-20261022-131355\Ciewer-5.0.3.jar ...\bin\ -Force
-Copy-Item ...\backup-20261022-131355\application.properties ...\config\ -Force
-# 启动
-...\start-ciewer.bat
-```
+保留旧版本的解压目录就能秒回滚：`新目录\bin\shutdown.bat` → 启动旧目录 `bin\startup.bat` → 把快捷方式/反代指回旧目录。
+升级前先给旧目录改名（如 `Ciewer-5.0.3-bak`）比另做备份更省事。
 
 ---
 

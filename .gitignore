@@ -31,22 +31,21 @@ nbdist/
 server/src/main/cache/
 server/src/main/file/
 
-### 绿色版打包（大体积下载缓存，不进仓库）###
-tools/cache/
+### 发行版打包依赖（第三方运行时的本地副本：JDK21 / LibreOffice / 字体 / LibreDWG / 便携 Python）###
+### 不是可随手丢弃的缓存：发行版必须内置这些，删了要重新下载，打包才会成功 ###
+tools/deps/
 tools/*.log
 
 ### 本地构建 / 运行时产物（大体积，不进仓库）###
-# 免安装绿色版产物与打包暂存目录
+# 免安装发行版产物与打包暂存目录
 dist/
-# 本机部署目录与历史备份（含 jar、LibreOffice 便携版）
-deploy/
-# 内置 LibreOffice 便携版源码树，约 790MB，由 tools/build-portable.* 在打包时准备
+# 内置 LibreOffice 便携版源码树，约 790MB，由 tools/build-release.* 在打包时准备
 server/LibreOfficePortable/
 # LibreOffice 用户配置（运行期生成）
 lo-profile*/
 # 本地构建日志
 build*.log
-rebuild-and-deploy.log
+smoke*.log
 # CAD 免费方案本地试验目录（含 dwg2dxf 等二进制）
 tools/cadtest/
 tools/cadtest2/

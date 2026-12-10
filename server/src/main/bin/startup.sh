@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 #############################
-# Ciewer 免安装绿色版启动脚本（Linux x64）
+# Ciewer 免安装发行版启动脚本（Linux x64）
 #
 # 用法：
 #   ./startup.sh          后台启动（默认），pid 写入 bin/Ciewer.pid
@@ -102,7 +102,7 @@ if ! probe_write "${DATA_ROOT}/file"; then
   exit 1
 fi
 
-# ---------- 5) 导出绿色版路径 ----------
+# ---------- 5) 导出发行版路径 ----------
 export KK_FILE_DIR="${DATA_ROOT}/file"
 export TMPDIR="${DATA_ROOT}/data/tmp"
 # 无桌面环境下让 LibreOffice 走 headless 后端，避免尝试连接 X11

@@ -14,7 +14,7 @@
 </div>
 
 > **⚠️ Refactor in progress**: `master` is being rewritten — endpoints, layout and config keys may change without notice.
-> For a version you can actually deploy, use the portable packages in [Releases](https://github.com/Cikian/ciewer/releases).
+> For a version you can actually deploy, use the release packages in [Releases](https://github.com/Cikian/ciewer/releases).
 
 ## What it does
 
@@ -43,7 +43,7 @@ Stack: Spring Boot 3.5 · JDK 21 · Freemarker · JODConverter + LibreOffice · 
 
 ## Quick start
 
-### Portable package (recommended)
+### Release package (recommended)
 
 Download from [Releases](https://github.com/Cikian/ciewer/releases) — **no Java and no LibreOffice needed on the target machine**.
 
@@ -56,7 +56,7 @@ Then open <http://127.0.0.1:8012/> for the demo page.
 
 ### From source
 
-Requires **JDK 21** and Maven. Office preview also needs LibreOffice (`soffice` on `PATH`, or unpack the portable build into `server/LibreOfficePortable/App/libreoffice`).
+Requires **JDK 21** and Maven. Office preview also needs LibreOffice (`soffice` on `PATH`, or unpack a LibreOffice build into `server/LibreOfficePortable/App/libreoffice`).
 
 ```bash
 ./server/src/main/bin/dev.sh                       # dev mode with resource hot reload
@@ -105,7 +105,7 @@ Other endpoints: `GET /picturesPreview` (image set), `GET /getCorsFile` (trusted
 | `KK_SERVER_PORT` | `8012` | HTTP port |
 | `KK_OFFICE_PREVIEW_TYPE` | `pdf` | Office/PDF preview mode: `pdf` or `image` |
 | `KK_OFFICE_PORTS` | `2001,2002` | LibreOffice process ports |
-| `KK_OFFICE_KILL_EXISTING` | `true` | kill existing `soffice` on start (portable packages set `false`) |
+| `KK_OFFICE_KILL_EXISTING` | `true` | kill existing `soffice` on start (release packages set `false`) |
 | `KK_TRUST_HOST` / `KK_NOT_TRUST_HOST` | `default` | allow/deny lists for preview sources |
 | `KK_BASE_URL` | `default` | public base URL (reverse proxy / sub-path deployments) |
 | `WATERMARK_*` | empty | watermark text, font, colour, alpha, spacing, angle |
@@ -113,15 +113,20 @@ Other endpoints: `GET /picturesPreview` (image set), `GET /getCorsFile` (trusted
 
 ## Packaging & releases
 
-Portable packages are built by a manually triggered workflow and published straight to GitHub Releases:
+Release packages are built by a manually triggered workflow and published straight to GitHub Releases:
 
 ```
-Actions → release-portable → Run workflow
+Actions → release → Run workflow
    version / platforms (both|windows|linux) / draft / libreoffice_version
 ```
 
 The workflow provisions JDK, LibreOffice (official MSI unpack or portable build), LibreDWG, portable Python and CJK fonts
-on the runner, so no large binaries live in git. Locally: `pwsh -File tools/build-portable.ps1 -FetchFonts` (output in `dist/`, gitignored).
+on the runner, so no large binaries live in git. Locally: `pwsh -File tools/build-release.ps1 -FetchFonts` (output in `dist/`, gitignored).
+
+**There is exactly one kind of artifact**: the self-contained package in `dist/` (bundled JRE, LibreOffice, fonts, CAD
+dependencies) — `Ciewer-<ver>-windows-x64.{7z|zip}` and `Ciewer-<ver>-linux-x64.tar.gz` plus their `.sha256`.
+A public release must ship **both** Windows x64 and Linux x64; `platforms` defaults to `both`, while a single-platform run is a
+throwaway test build. `mvn package` now produces only `server/target/Ciewer-<ver>.jar` (the old maven-assembly zip/tar.gz was removed).
 
 ## Layout
 
@@ -131,7 +136,7 @@ server/src/main/resources/web/      Freemarker preview templates
 server/src/main/resources/static/   front-end renderers (pdf.js, drawio, ofd, 3D viewers …)
 server/src/main/bin/                start/stop scripts shared with release packages
 server/src/main/config/             runtime configuration
-tools/                              portable packaging + smoke-test scripts
+tools/                              release packaging + smoke-test scripts
 tests/e2e/                          Playwright E2E and fixtures
 doc/                                design notes, integration guide, packaging manuals
 ```

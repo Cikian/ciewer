@@ -1,13 +1,13 @@
 # ============================================================================
-#  Ciewer 绿色版验收脚本（Windows）
+#  Ciewer 发行版验收脚本（Windows）
 #
-#  在干净环境（建议：临时目录 + 中文/空格路径）里解压绿色版、启动、跑真实
+#  在干净环境（建议：临时目录 + 中文/空格路径）里解压发行版、启动、跑真实
 #  预览链路，然后清理。用于验证「内置 JRE + 内置 LibreOffice」确实生效。
 #
 #  用法：
-#    pwsh -File tools/smoke-portable.ps1                       # 用 dist 下最新的 zip
-#    pwsh -File tools/smoke-portable.ps1 -PackageZip <zip路径>
-#    pwsh -File tools/smoke-portable.ps1 -KeepWork            # 保留解压目录便于排查
+#    pwsh -File tools/smoke-release.ps1                       # 用 dist 下最新的 zip
+#    pwsh -File tools/smoke-release.ps1 -PackageZip <zip路径>
+#    pwsh -File tools/smoke-release.ps1 -KeepWork            # 保留解压目录便于排查
 #
 #  前置：本机有 python（用于起一个临时文件服务器给 Ciewer 抓取样例文件）
 # ============================================================================
@@ -30,7 +30,7 @@ if (-not $PackageZip) {
     $PackageZip = Get-ChildItem (Join-Path $Root 'dist') -Filter 'Ciewer-*-windows-x64.zip' -ErrorAction SilentlyContinue |
                   Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
 }
-if (-not $PackageZip -or -not (Test-Path $PackageZip)) { throw '没有找到绿色版 zip，请先运行 tools/build-portable.ps1' }
+if (-not $PackageZip -or -not (Test-Path $PackageZip)) { throw '没有找到发行版 zip，请先运行 tools/build-release.ps1' }
 
 $python = (Get-Command python -ErrorAction SilentlyContinue).Source
 if (-not $python) { throw '需要 python 来启动样例文件服务器' }
@@ -43,7 +43,7 @@ function Check($name, $ok, $detail = '') {
 }
 
 # 工作目录刻意带中文和空格，顺便验证路径健壮性
-$Work = Join-Path $env:TEMP ('绿色版 验收 ' + (Get-Date -Format 'HHmmss'))
+$Work = Join-Path $env:TEMP ('发行版 验收 ' + (Get-Date -Format 'HHmmss'))
 New-Item -ItemType Directory -Force -Path $Work | Out-Null
 $FixtureDir = Join-Path $Work '样例'
 New-Item -ItemType Directory -Force -Path $FixtureDir | Out-Null
@@ -125,8 +125,8 @@ try {
     Start-Sleep -Seconds 2
     Check '样例文件服务已启动' ($null -ne $pythonProc) "http://127.0.0.1:$FixturePort/"
 
-    # --- 3. 启动绿色版 ----------------------------------------------------
-    Write-Host "`n== 3. 启动绿色版" -ForegroundColor Cyan
+    # --- 3. 启动发行版 ----------------------------------------------------
+    Write-Host "`n== 3. 启动发行版" -ForegroundColor Cyan
     $env:KK_SERVER_PORT    = "$ServerPort"
     $env:KK_OFFICE_PORTS   = "$OfficePorts"
     $env:KK_TRUST_HOST     = '*'
@@ -224,15 +224,18 @@ try {
     }
 
     # --- 6. 转换产物落在包内 ----------------------------------------------
-    $pdfs = Get-ChildItem (Join-Path $PkgHome 'file') -Recurse -Filter *.pdf -ErrorAction SilentlyContinue
-    Check '转换产物写在包内 file/ 目录' ($pdfs.Count -gt 0) ("{0} 个 pdf" -f $pdfs.Count)
+    # 注意：CAD 产物后缀由 config 的 cad.preview.type 决定（默认 svg；配成 pdf 才是 .pdf），
+    # 所以这里同时收 svg/pdf，不能只找 .pdf。
+    $products = Get-ChildItem (Join-Path $PkgHome 'file') -Recurse -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Extension -in '.pdf', '.svg' }
+    Check '转换产物写在包内 file/ 目录' ($products.Count -gt 0) ("{0} 个产物（pdf/svg）" -f $products.Count)
     if ($cadReady) {
-        $cadPdf = $pdfs | Where-Object { $_.Name -match 'dwg|sample' }
+        $cadPdf = $products | Where-Object { $_.Name -match 'dwg|sample' }
         Check 'CAD 转换产物存在（dwg2dxf + python 链路成功）' ($null -ne $cadPdf) `
-            $(if ($cadPdf) { $cadPdf[0].Name } else { '未找到 dwg 对应 pdf' })
-        $dxfPdf = $pdfs | Where-Object { $_.Name -match 'dxf' }
+            $(if ($cadPdf) { $cadPdf[0].Name } else { '未找到 dwg 对应产物' })
+        $dxfPdf = $products | Where-Object { $_.Name -match 'dxf' }
         Check 'DXF 转换产物存在（跳过 dwg2dxf 直接渲染）' ($null -ne $dxfPdf) `
-            $(if ($dxfPdf) { $dxfPdf[0].Name } else { '未找到 dxf 对应 pdf' })
+            $(if ($dxfPdf) { $dxfPdf[0].Name } else { '未找到 dxf 对应产物' })
     }
 
     # --- 7. 停止 ----------------------------------------------------------

@@ -8,7 +8,7 @@ This document is for coding agents and automation tools working in this reposito
 - Stack: Spring Boot + Freemarker + Redis/Redisson (optional) + JODConverter + front-end preview pages
 - Main module: `server`
 - Default local URL: `http://127.0.0.1:8012/`
-- Portable releases: `https://github.com/Cikian/ciewer/releases`（免安装绿色版，内置 JRE + LibreOffice）
+- Release packages: `https://github.com/Cikian/ciewer/releases`（免安装发行版，内置 JRE + LibreOffice）
 
 This repository is a document preview service. Most user-facing work falls into one of these areas:
 
@@ -179,9 +179,10 @@ PR E2E currently covers:
 - `maven.yml`
   - builds on `push` to `master`
   - builds on PRs targeting `master`
-  - runs the Linux security regression tests, and uploads the plain distribution packages as workflow artifacts
+  - runs the Linux security regression tests, and uploads the plain jar (`server/target/Ciewer-*.jar`) as a workflow artifact
+    (`maven-assembly` 产出的 zip/tar.gz 已于 2026-12 移除，只有 jar 与 `dist/` 发行版两种东西）
 
-Only `maven.yml` and `release-portable.yml` are kept in this repo (2026-12); the old PR-E2E, nightly-E2E,
+Only `maven.yml` and `release.yml` are kept in this repo (2026-12); the old PR-E2E, nightly-E2E,
 auto-deploy and issue-bot workflows were removed while the project is being refactored.
 `tests/e2e/` still exists and can be run locally — see `tests/e2e/README.md`.
 
@@ -195,7 +196,7 @@ its scripts are kept for reference only:
 - `.github/scripts/test_windows_deploy.ps1`
 - `doc/ci-auto-deploy.md` (design notes)
 
-Release process now is: build a portable package (`release-portable` workflow, manual trigger) → it publishes to GitHub Releases.
+Release process now is: build a release package (`release` workflow, manual trigger) → it publishes to GitHub Releases.
 
 Important operational detail:
 
@@ -204,19 +205,19 @@ Important operational detail:
 
 If a production config change “does not take effect”, inspect the actual startup command or deployed `startup.bat` on the server first and verify which config file path it is using.
 
-### 免安装绿色版打包（内置 JRE + LibreOffice）
+### 免安装发行版打包（内置 JRE + LibreOffice）
 
-- 构建脚本：`tools/build-portable.ps1`（Windows）、`tools/build-portable.sh`（Linux），产出在 `dist/`（gitignored）
-- 验收脚本：`tools/smoke-portable.ps1`（解压到含中文/空格的临时目录 → 真跑 Office/PDF/文本/压缩包预览 → 检查残留进程）
-- 设计文档：`doc/绿色版打包方案.md`；使用说明：`tools/README.md`
+- 构建脚本：`tools/build-release.ps1`（Windows）、`tools/build-release.sh`（Linux），产出在 `dist/`（gitignored）
+- 验收脚本：`tools/smoke-release.ps1`（解压到含中文/空格的临时目录 → 真跑 Office/PDF/文本/压缩包预览 → 检查残留进程）
+- 设计文档：`doc/发行版打包方案.md`；使用说明：`tools/README.md`
 - 目录约定：内置运行时统一放 `<包根>/jre` 与 `<包根>/libreoffice`，由启动脚本注入 `KK_OFFICE_HOME`，
   `LocalOfficeUtils.findBundledOfficeHome()` 以同一规则兜底（`LibreOfficePortable/App/libreoffice` 为兼容候选）
-- `office.plugin.kill.existing.process`（默认 `true`）：绿色版打包时置为 `false`，避免杀掉用户桌面正在编辑的 soffice
+- `office.plugin.kill.existing.process`（默认 `true`）：发行版打包时置为 `false`，避免杀掉用户桌面正在编辑的 soffice
 - **CAD 免费方案（`cad.conversionmodule=3`）依赖两个外部程序**：`dwg2dxf`（GNU LibreDWG）+ `python`（ezdxf/pymupdf）。
-  绿色版把它们内置在 `<包根>/tools/libredwg/` 与 `<包根>/python/`，并注入 `KK_CAD_FREE_DWG2DXF` / `KK_CAD_FREE_PYTHON`。
+  发行版把它们内置在 `<包根>/tools/libredwg/` 与 `<包根>/python/`，并注入 `KK_CAD_FREE_DWG2DXF` / `KK_CAD_FREE_PYTHON`。
   **绝不能放进 `file/`** —— `SchedulerCleanConfig` 每日 3 点执行 `KkFileUtils.deleteDirectory(file.dir)`，会把整个 `file/` 删掉
   （这是"CAD 昨天能用、今天报 Cannot run program dwg2dxf"的经典成因）
-- 改 `bin/startup.*`、`bin/check-env.sh`、`bin/stop-office.ps1` 后必须重跑 `tools/build-portable.*`，这些脚本是**被复制进发行包**的，不是运行期从 classpath 读
+- 改 `bin/startup.*`、`bin/check-env.sh`、`bin/stop-office.ps1` 后必须重跑 `tools/build-release.*`，这些脚本是**被复制进发行包**的，不是运行期从 classpath 读
 
 ## Working Conventions For Agents
 

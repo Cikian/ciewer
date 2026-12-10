@@ -1,10 +1,10 @@
 # ============================================================================
-#  Ciewer 免安装绿色版打包脚本（Windows x64 目标）
+#  Ciewer 免安装发行版打包脚本（Windows x64 目标）
 #
 #  用法（在仓库根目录执行）：
-#    pwsh -File tools/build-portable.ps1
-#    pwsh -File tools/build-portable.ps1 -SkipBuild        # 复用已有 jar
-#    pwsh -File tools/build-portable.ps1 -FetchFonts       # 顺带下载内置字体
+#    pwsh -File tools/build-release.ps1
+#    pwsh -File tools/build-release.ps1 -SkipBuild        # 复用已有 jar
+#    pwsh -File tools/build-release.ps1 -FetchFonts       # 顺带下载内置字体
 #
 #  产出：
 #    dist/Ciewer-<version>-windows-x64.7z   （有 7z 时）
@@ -19,14 +19,19 @@ param(
     [string]$Version     = '5.1.0',
     [switch]$SkipBuild,
     [switch]$FetchFonts,
-    [string]$FontsDir    = 'tools/cache/fonts',
-    [string]$JdkCacheDir = 'tools/cache',
+    [string]$FontsDir    = 'tools/deps/fonts',
+    [string]$DepsDir = 'tools/deps',
     [switch]$KeepStaging,
     # 内置 CAD 免费方案依赖（LibreDWG dwg2dxf + 便携 Python/ezdxf/pymupdf）。
     # 默认开启；如只想出精简包可加 -SkipCad（此时 CAD 需宿主机自备，或改用 aspose-cad）。
     [switch]$SkipCad,
     [string]$LibreDwgVersion = '0.14',
-    [string]$PyVersion       = '3.12.10'
+    [string]$PyVersion       = '3.12.10',
+    # ---- Maven 相关（不写死，按机器走）----
+    # 空 = 自动：$env:MAVEN_SETTINGS → 本机 ~/.m2/settings.xml → 仓库 settings-aliyun.xml
+    [string]$MavenSettings  = '',
+    # 空 = 自动：$env:MAVEN_REPO_LOCAL，否则交给 settings.xml 里的 <localRepository>
+    [string]$MavenRepoLocal = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,13 +53,13 @@ function Write-Warn2($msg){ Write-Host "   $msg" -ForegroundColor Yellow }
 Write-Step '准备 JDK 21（用于 jlink）'
 
 function Resolve-Jdk21 {
-    param([string]$CacheDir)
-    New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
+    param([string]$DepsDir)
+    New-Item -ItemType Directory -Force -Path $DepsDir | Out-Null
 
-    # 已解压过就直接复用（解压完成后 JDK 会被挪到 CacheDir 根下，便于下次命中）
+    # 已解压过就直接复用（解压完成后 JDK 会被挪到 DepsDir 根下，便于下次命中）
     $candidates = @()
-    $candidates += Get-ChildItem $CacheDir -Directory -ErrorAction SilentlyContinue
-    $extractDir = Join-Path $CacheDir 'jdk21-extract'
+    $candidates += Get-ChildItem $DepsDir -Directory -ErrorAction SilentlyContinue
+    $extractDir = Join-Path $DepsDir 'jdk21-extract'
     $candidates += Get-ChildItem $extractDir -Directory -ErrorAction SilentlyContinue
     foreach ($d in $candidates) {
         if ($d.Name -like 'jdk-21*' -and (Test-Path (Join-Path $d.FullName 'bin\java.exe'))) {
@@ -67,26 +72,26 @@ function Resolve-Jdk21 {
         if ("$v" -match '"(21\.|22\.|23\.|24\.|25\.)') { return $env:JAVA_HOME }
     }
 
-    $zip = Join-Path $CacheDir 'temurin21-jdk-win-x64.zip'
+    $zip = Join-Path $DepsDir 'temurin21-jdk-win-x64.zip'
     if (-not (Test-Path $zip)) {
         Write-Warn2 '下载 Temurin JDK 21 (约 190MB) ...'
         $url = 'https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk'
         Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing -TimeoutSec 1800
     }
     Write-Warn2 '解压 JDK ...'
-    $expand = Join-Path $CacheDir 'jdk21-extract'
+    $expand = Join-Path $DepsDir 'jdk21-extract'
     if (Test-Path $expand) { Remove-Item $expand -Recurse -Force }
     Expand-Archive -Path $zip -DestinationPath $expand -Force
     $jdk = Get-ChildItem $expand -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'bin\java.exe') } | Select-Object -First 1
     if (-not $jdk) { throw "解压后的 JDK 结构不符合预期：$expand" }
-    # 挪到 CacheDir 根下，后续构建可直接命中复用分支
-    $target = Join-Path $CacheDir $jdk.Name
+    # 挪到 DepsDir 根下，后续构建可直接命中复用分支
+    $target = Join-Path $DepsDir $jdk.Name
     if (-not (Test-Path $target)) { Move-Item $jdk.FullName $target }
     Remove-Item $expand -Recurse -Force -ErrorAction SilentlyContinue
     return $target
 }
 
-$JdkHome = Resolve-Jdk21 -CacheDir (Join-Path $Root $JdkCacheDir)
+$JdkHome = Resolve-Jdk21 -DepsDir (Join-Path $Root $DepsDir)
 Write-Ok "JDK: $JdkHome"
 
 # ---------------------------------------------------------------------------
@@ -101,12 +106,37 @@ if (-not $SkipBuild -or -not $Jar) {
     $env:Path      = "$JdkHome\bin;$env:Path"
     Push-Location $Root
     try {
-        $settings = Join-Path $Root 'settings-aliyun.xml'
-        if (Test-Path $settings) {
-            & mvn -s $settings -B -DskipTests -pl server package
+        # Maven 设置 / 本地仓库：优先用本机已有配置，仓库自带的 settings-aliyun.xml 只是兜底
+        # （否则会把开发机自己的 <localRepository> 和私服镜像顶掉，依赖被重新下载到 ~/.m2）。
+        # 优先级：显式参数 > 环境变量 MAVEN_SETTINGS / MAVEN_REPO_LOCAL > 本机 ~/.m2/settings.xml > 仓库 settings-aliyun.xml
+        $mvnSettings = ''
+        if ($MavenSettings) {
+            $mvnSettings = $MavenSettings
+        } elseif ($env:MAVEN_SETTINGS) {
+            $mvnSettings = $env:MAVEN_SETTINGS
+        } elseif (Test-Path (Join-Path $HOME '.m2\settings.xml')) {
+            $mvnSettings = ''          # 用 Maven 默认，它会读本机 settings.xml
         } else {
-            & mvn -B -DskipTests -pl server package
+            $alias = Join-Path $Root 'settings-aliyun.xml'
+            if (Test-Path $alias) { $mvnSettings = $alias }
         }
+        $repoLocal = ''
+        if ($MavenRepoLocal) { $repoLocal = $MavenRepoLocal }
+        elseif ($env:MAVEN_REPO_LOCAL) { $repoLocal = $env:MAVEN_REPO_LOCAL }
+
+        $mvnArgs = @()
+        if ($mvnSettings) {
+            Write-Ok "Maven settings: $mvnSettings"
+            $mvnArgs += @('-s', $mvnSettings)
+        } else {
+            Write-Ok 'Maven settings: 本机默认（~/.m2/settings.xml）'
+        }
+        if ($repoLocal) {
+            Write-Ok "Maven 本地仓库: $repoLocal"
+            $mvnArgs += "-Dmaven.repo.local=$repoLocal"
+        }
+
+        & mvn @mvnArgs -B -DskipTests -pl server package
         if ($LASTEXITCODE -ne 0) { throw "Maven 构建失败，退出码 $LASTEXITCODE" }
     } finally { Pop-Location }
     $Jar = Get-ChildItem (Join-Path $Root 'server\target') -Filter "Ciewer-$Version.jar" | Select-Object -First 1
@@ -127,7 +157,7 @@ foreach ($sub in @('bin', 'config', 'log', 'file', 'data\tmp', 'data\home', 'fon
 # --- 3.1 jar ---
 Copy-Item $Jar.FullName (Join-Path $Stage "bin\$($Jar.Name)") -Force
 
-# --- 3.2 启动/停止脚本（绿色版只需要这几个） ---
+# --- 3.2 启动/停止脚本（发行版只需要这几个） ---
 $binScripts = @('startup.bat', 'shutdown.bat', 'stop-office.ps1')
 foreach ($s in $binScripts) {
     $src = Join-Path $Root "server\src\main\bin\$s"
@@ -141,7 +171,7 @@ Copy-Item (Join-Path $Root 'server\src\main\config\application.properties') (Joi
 $ftl = Join-Path $Root 'server\src\main\config\freemarker_implicit.ftl'
 if (Test-Path $ftl) { Copy-Item $ftl (Join-Path $Stage 'config\freemarker_implicit.ftl') -Force }
 
-# 绿色版默认不杀用户已有的 soffice（详见 OfficePluginManager）
+# 发行版默认不杀用户已有的 soffice（详见 OfficePluginManager）
 $confPath = Join-Path $Stage 'config\application.properties'
 $conf = Get-Content $confPath -Raw
 $conf = $conf -replace '(?m)^office\.plugin\.kill\.existing\.process\s*=.*$',
@@ -252,8 +282,8 @@ if (-not $SkipCad) {
     Write-Step '内置 CAD 免费方案依赖（LibreDWG + 便携 Python）'
 
     # ---- 7.1 LibreDWG：dwg2dxf.exe + 依赖 DLL ----
-    $lwHome = Join-Path $Root 'tools\cache\libredwg-extract'
-    $lwZip  = Join-Path $Root "tools\cache\libredwg-$LibreDwgVersion-win64.zip"
+    $lwHome = Join-Path $Root 'tools\deps\libredwg-extract'
+    $lwZip  = Join-Path $Root "tools\deps\libredwg-$LibreDwgVersion-win64.zip"
     if (-not (Test-Path (Join-Path $lwHome 'dwg2dxf.exe'))) {
         if (-not (Test-Path $lwZip)) {
             Write-Warn2 "下载 LibreDWG $LibreDwgVersion (win64, 约 12MB) ..."
@@ -280,44 +310,44 @@ LibreDWG $LibreDwgVersion (GNU LibreDWG, GPLv3) - https://github.com/LibreDWG/li
     Write-Ok ('LibreDWG: ' + ((& (Join-Path $lwStage 'dwg2dxf.exe') --version 2>&1) | Select-Object -First 1))
 
     # ---- 7.2 便携 Python（ezdxf + pymupdf）----
-    $pyCache = Join-Path $Root 'tools\cache\python-win'
-    $pyReady = Join-Path $pyCache '.ciewer-cad-ready'
+    $pyDeps = Join-Path $Root 'tools\deps\python-win'
+    $pyReady = Join-Path $pyDeps '.ciewer-cad-ready'
     if (-not (Test-Path $pyReady)) {
         Write-Warn2 '准备便携 Python（首次约 2~4 分钟）...'
-        $pyZip = Join-Path $Root "tools\cache\python-$PyVersion-embed-amd64.zip"
+        $pyZip = Join-Path $Root "tools\deps\python-$PyVersion-embed-amd64.zip"
         if (-not (Test-Path $pyZip)) {
             Invoke-WebRequest -Uri "https://www.python.org/ftp/python/$PyVersion/python-$PyVersion-embed-amd64.zip" `
                 -OutFile $pyZip -UseBasicParsing -TimeoutSec 900
         }
-        Remove-Item $pyCache -Recurse -Force -ErrorAction SilentlyContinue
-        Expand-Archive -Path $pyZip -DestinationPath $pyCache -Force
+        Remove-Item $pyDeps -Recurse -Force -ErrorAction SilentlyContinue
+        Expand-Archive -Path $pyZip -DestinationPath $pyDeps -Force
 
         # 打开 site，让 site-packages 生效
-        $pth = Get-ChildItem $pyCache -Filter 'python*._pth' | Select-Object -First 1
+        $pth = Get-ChildItem $pyDeps -Filter 'python*._pth' | Select-Object -First 1
         if ($pth) {
             (Get-Content $pth.FullName) -replace '^#\s*import site', 'import site' |
                 Set-Content $pth.FullName -Encoding ascii
         }
 
         # 装 pip → 装依赖 → 再把 pip 自身删掉（省 ~10MB）
-        $getPip = Join-Path $Root 'tools\cache\get-pip.py'
+        $getPip = Join-Path $Root 'tools\deps\get-pip.py'
         if (-not (Test-Path $getPip)) {
             Invoke-WebRequest -Uri 'https://bootstrap.pypa.io/get-pip.py' -OutFile $getPip -UseBasicParsing -TimeoutSec 300
         }
-        $pyExe = Join-Path $pyCache 'python.exe'
+        $pyExe = Join-Path $pyDeps 'python.exe'
         & $pyExe $getPip --no-warn-script-location | Out-Null
         # pymupdf 固定 1.24.x：2.x 会拖进 onnxruntime/pymupdf-layout 等，体积翻倍
         & $pyExe -m pip install --no-warn-script-location --disable-pip-version-check `
             'ezdxf' 'pymupdf==1.24.14' 'pillow' | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "pip 安装 CAD 依赖失败，退出码 $LASTEXITCODE" }
-        Remove-Item (Join-Path $pyCache 'Lib\site-packages\pip*') -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item (Join-Path $pyCache 'Scripts') -Recurse -Force -ErrorAction SilentlyContinue
-        Get-ChildItem $pyCache -Recurse -Filter '__pycache__' -Directory -ErrorAction SilentlyContinue |
+        Remove-Item (Join-Path $pyDeps 'Lib\site-packages\pip*') -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item (Join-Path $pyDeps 'Scripts') -Recurse -Force -ErrorAction SilentlyContinue
+        Get-ChildItem $pyDeps -Recurse -Filter '__pycache__' -Directory -ErrorAction SilentlyContinue |
             Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         New-Item -ItemType File -Path $pyReady -Force | Out-Null
     }
     $pyStage = Join-Path $Stage 'python'
-    $rc = Start-Process robocopy -ArgumentList @("`"$pyCache`"", "`"$pyStage`"", '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/NP') `
+    $rc = Start-Process robocopy -ArgumentList @("`"$pyDeps`"", "`"$pyStage`"", '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/NP') `
             -Wait -PassThru -NoNewWindow
     if ($rc.ExitCode -ge 8) { throw "复制便携 Python 失败，退出码 $($rc.ExitCode)" }
     $pyExeStage = Join-Path $pyStage 'python.exe'
@@ -335,7 +365,7 @@ LibreDWG $LibreDwgVersion (GNU LibreDWG, GPLv3) - https://github.com/LibreDWG/li
 # ---------------------------------------------------------------------------
 Write-Step '生成说明文件'
 $readme = @"
-Ciewer $Version 免安装绿色版（Windows x64）—— 使用说明
+Ciewer $Version 免安装发行版（Windows x64）—— 使用说明
 =================================================
 
 一、启动
@@ -415,5 +445,5 @@ Set-Content -Path "$out.sha256" -Value "$hash  $(Split-Path $out -Leaf)" -Encodi
 
 if (-not $KeepStaging) { Remove-Item $Stage -Recurse -Force -ErrorAction SilentlyContinue }
 
-Write-Host "`n绿色版构建完成：$out" -ForegroundColor Green
+Write-Host "`n发行版构建完成：$out" -ForegroundColor Green
 Write-Host "SHA256: $hash" -ForegroundColor Green
