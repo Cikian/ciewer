@@ -227,4 +227,4 @@ Actions → release-portable → Run workflow
 
 Ciewer 源自 [kkFileView](https://github.com/kekingcn/kkFileView)（凯京集团开源）并做了大量二次开发，
 感谢原作者与社区；前端各格式渲染器（pdf.js、bpmn-js、drawio、ofdview、Online3DViewer、dcmjs、xmind-embed-viewer、epub.js、sevenzipjbinding 等）
-遵循各自的开源协议，详见 [doc/关于引用](doc/) 与各依赖目录内的许可文件。
+遵循各自的开源协议，许可文件随依赖目录一并分发。
