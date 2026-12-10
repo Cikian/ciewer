@@ -128,7 +128,7 @@ $env:JAVA_HOME='D:\Develop\jdk\jdk-25.0.1'      # 本机用 JDK 25；21+ 均可
 $env:Path="$env:JAVA_HOME\bin;$env:Path"
 
 mvn -s settings-aliyun.xml -B -DskipTests -pl server package   # 只编 jar
-pwsh -File tools/build-release.ps1 -FetchFonts                 # 出发行版 → dist/
+pwsh -File tools/build-release.ps1                              # 出发行版 → dist/
 ```
 
 验证顺序：解压到**另一个目录**跑起来看效果，再停旧实例、切目录与快捷方式。

@@ -13,10 +13,10 @@
 
 ```bash
 # Windows（产出 dist/Ciewer-<ver>-windows-x64.{7z|zip}）
-pwsh -File tools/build-release.ps1 -FetchFonts
+pwsh -File tools/build-release.ps1
 
 # Linux（产出 dist/Ciewer-<ver>-linux-x64.tar.gz；需在 Linux 上执行）
-./tools/build-release.sh --fetch-fonts
+./tools/build-release.sh
 ```
 
 > 正式发行**同时**需要 Windows x64 与 Linux x64 两份产物，`dist/` 里两个压缩包 + `.sha256` 缺一不可。
@@ -27,7 +27,8 @@ pwsh -File tools/build-release.ps1 -FetchFonts
 | 参数（PowerShell / Shell） | 说明 |
 | --- | --- |
 | `-SkipBuild` / `--skip-build` | 复用 `server/target/Ciewer-*.jar`，跳过 Maven |
-| `-FetchFonts` / `--fetch-fonts` | 下载思源黑体/宋体（OFL）并打进包内 |
+| `-FetchFonts` / `--fetch-fonts` | 字体目录为空时，从 GitHub `google/fonts` 兜底下载思源黑体/宋体（仓库已自带 `assets/fonts/`，正常不需要） |
+| `-FetchFontsOnly` / `--fonts-only` | 只同步字体验证一下就退出，不做编译/打包（预热或单独修字体时用） |
 | `-SkipCad` / `--skip-cad` | 不内置 CAD 免费方案依赖（**默认是内置的**） |
 | `-KeepStaging` / `--keep-staging` | 保留组装中间目录，便于排查 |
 | `-Version` / `VERSION=` | 版本号，默认 `5.1.0`（与根 `pom.xml` 一致） |
@@ -51,7 +52,7 @@ pwsh -File tools/build-release.ps1 -FetchFonts
 | LibreDWG `dwg2dxf` | Windows 下自动下载 win64 release；Linux 下源码编译（docker，`ubuntu:20.04`） |
 | **Windows 的 LibreOffice 源树** | 自动调用 `.github/scripts/provision_libreoffice.ps1`：下载官方 MSI（约 343MB）→ `msiexec /a` 解包（约 1.5GB）→ 放到 `server/LibreOfficePortable/App/libreoffice`，首次 5~8 分钟；加 `-SkipLoProvision` 可关闭 |
 | Linux 的 LibreOffice | 自动下载 deb 包（官方站点 / 清华镜像 / 官方 stable 三个源） |
-| 内置字体 | **只有带 `-FetchFonts` 才下载**，否则只告警“可能跑版” |
+| 内置字体 | **仓库自带**（`assets/fonts/`，OFL，随 git 分发）；只有目录被清空且带 `-FetchFonts` 时才从 GitHub raw 兜底下载 |
 | 应用 jar | 自动 `mvn package`（除非 `-SkipBuild`，那时缺 jar 会直接报错） |
 
 > 装好的依赖在 `tools/deps/`（约 3.5GB）与 `server/LibreOfficePortable/`（约 0.8GB），都被 gitignore；
@@ -113,7 +114,7 @@ cd /path/to/Ciewer-x.y.z-linux-x64/bin && ./check-env.sh && ./startup.sh
 | 内容 | 说明 |
 | --- | --- |
 | `jdk-21.*` / `temurin21-jdk-*.zip\|tar.gz` | jlink 生成内置 JRE 用 |
-| `fonts/` | 思源黑体/宋体（OFL），`-FetchFonts` 下载 |
+| `fonts/` | （历史位置，已迁到仓库内 `assets/fonts/`） |
 | `libredwg-*` / `libredwg-extract/` | CAD 免费方案的 `dwg2dxf` |
 | `python-win/` / `python-linux/` / `python-*.zip\|tar.gz` | 便携 Python + ezdxf/pymupdf/pillow |
 | `lo-work/`、`lo-msi/`、`LibreOffice_*` | Linux 侧 LibreOffice deb 解包与 Windows CI 侧 MSI 解包 |

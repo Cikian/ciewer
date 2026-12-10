@@ -121,7 +121,7 @@ Actions → release → Run workflow
 ```
 
 The workflow provisions JDK, LibreOffice (official MSI unpack or portable build), LibreDWG, portable Python and CJK fonts
-on the runner, so no large binaries live in git. Locally: `pwsh -File tools/build-release.ps1 -FetchFonts` (output in `dist/`, gitignored).
+on the runner, so no large binaries live in git — the only committed binaries are the two OFL CJK fonts under `assets/fonts/` (~43 MB). Locally: `pwsh -File tools/build-release.ps1` (output in `dist/`, gitignored).
 
 **There is exactly one kind of artifact**: the self-contained package in `dist/` (bundled JRE, LibreOffice, fonts, CAD
 dependencies) — `Ciewer-<ver>-windows-x64.{7z|zip}` and `Ciewer-<ver>-linux-x64.tar.gz` plus their `.sha256`.

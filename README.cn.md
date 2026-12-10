@@ -198,7 +198,7 @@ Actions → release → Run workflow
 ```
 
 工作流会自行准备打包机上的 JDK、LibreOffice（官方 MSI 解包或便携版）、LibreDWG、便携 Python 与中文字体，
-仓库里不需要提交这些大体积二进制。本地同样可跑：`pwsh -File tools/build-release.ps1 -FetchFonts`（产物在 `dist/`，已 gitignore）。
+仓库里不需要提交这些大体积二进制（唯一入库的二进制是 `assets/fonts/` 下的两个 OFL 中文字体，约 43MB）。本地同样可跑：`pwsh -File tools/build-release.ps1`（产物在 `dist/`，已 gitignore）。
 
 **发行版只有一种产物**：`dist/` 下内置 JRE + LibreOffice + 字体 + CAD 依赖的压缩包（`Ciewer-<ver>-windows-x64.{7z|zip}`、
 `Ciewer-<ver>-linux-x64.tar.gz`）及其 `.sha256`。正式发布必须**同时**包含 Windows x64 与 Linux x64 两份，

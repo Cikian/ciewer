@@ -24,7 +24,10 @@ param(
     [string]$Version     = '5.1.0',
     [switch]$SkipBuild,
     [switch]$FetchFonts,
-    [string]$FontsDir    = 'tools/deps/fonts',
+    # 内置字体目录（仓库自带，克隆即有）；-FetchFonts 只在目录为空时补下
+    [string]$FontsDir    = 'assets/fonts',
+    # 只同步字体就退出，不做编译/打包（预热依赖或单独修字体时用）
+    [switch]$FetchFontsOnly,
     [string]$DepsDir = 'tools/deps',
     [switch]$KeepStaging,
     # 内置 CAD 免费方案依赖（LibreDWG dwg2dxf + 便携 Python/ezdxf/pymupdf）。
@@ -54,10 +57,45 @@ $PkgName   = "Ciewer-$Version-windows-x64"
 $DistDir   = Join-Path $Root 'dist'
 $StageRoot = Join-Path $DistDir 'staging'
 $Stage     = Join-Path $StageRoot $PkgName
+$FontsSrc  = if ([System.IO.Path]::IsPathRooted($FontsDir)) { $FontsDir } else { Join-Path $Root $FontsDir }
 
 function Write-Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
 function Write-Ok($msg)   { Write-Host "   $msg" -ForegroundColor Green }
 function Write-Warn2($msg){ Write-Host "   $msg" -ForegroundColor Yellow }
+
+function Sync-Fonts {
+    param([string]$Dir, [switch]$Download)
+    New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+    if (-not $Download) { return }
+    # 仓库已自带字体（assets/fonts，OFL 授权可商用再分发），克隆即有；这里只是目录为空时的补网兜底。
+    # 采用可变字重（VF）TTF，LibreOffice 按默认字重渲染，体积比全家桶小很多。
+    $fontList = @(
+        @{ Name = 'NotoSansSC-VF.ttf';  Url = 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf' },
+        @{ Name = 'NotoSerifSC-VF.ttf'; Url = 'https://raw.githubusercontent.com/google/fonts/main/ofl/notoserifsc/NotoSerifSC%5Bwght%5D.ttf' },
+        @{ Name = 'LICENSE-OFL.txt';    Url = 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/OFL.txt' }
+    )
+    foreach ($item in $fontList) {
+        $dest = Join-Path $Dir $item.Name
+        if ((Test-Path $dest) -and ((Get-Item $dest).Length -gt 1KB)) { continue }
+        Write-Warn2 "下载字体 $($item.Name) ..."
+        try {
+            Invoke-WebRequest -Uri $item.Url -OutFile $dest -UseBasicParsing -TimeoutSec 900
+        } catch {
+            Write-Warn2 "字体下载失败（可自行把 ttf/otf 放进 $Dir）：$($_.Exception.Message)"
+            Remove-Item $dest -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+# -FetchFontsOnly：只同步字体，不做编译/打包（预热依赖、或单独修字体时用）
+if ($FetchFontsOnly) {
+    Write-Step '仅同步字体（-FetchFontsOnly）'
+    Sync-Fonts -Dir $FontsSrc -Download:$FetchFonts
+    $n = @(Get-ChildItem $FontsSrc -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.ttf', '.otf', '.ttc' }).Count
+    Write-Ok "字体目录：$FontsSrc（$n 个字体文件）"
+    if ($n -eq 0) { Write-Warn2 '目录里没有字体；可用 -FetchFonts 下载，或手工放入 ttf/otf'; exit 1 }
+    exit 0
+}
 
 # ---------------------------------------------------------------------------
 # 1. 准备 JDK 21（jlink 需要带 jmods 的完整 JDK）
@@ -261,32 +299,11 @@ Write-Ok 'libreoffice: program/soffice.exe 就位'
 # 6. 内置字体（放进 LibreOffice 自带字体目录，两个平台都生效）
 # ---------------------------------------------------------------------------
 Write-Step '内置字体'
-$fontsSrc = Join-Path $Root $FontsDir
-if ($FetchFonts) {
-    New-Item -ItemType Directory -Force -Path $fontsSrc | Out-Null
-    # 内置字体清单：思源黑体（Noto Sans SC）+ 思源宋体（Noto Serif SC），OFL 授权可商用再分发。
-    # 采用可变字重（VF）TTF，LibreOffice 会按默认字重渲染，体积比全家桶小很多。
-    $fontList = @(
-        @{ Name = 'NotoSansSC-VF.ttf';  Url = 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf' },
-        @{ Name = 'NotoSerifSC-VF.ttf'; Url = 'https://raw.githubusercontent.com/google/fonts/main/ofl/notoserifsc/NotoSerifSC%5Bwght%5D.ttf' },
-        @{ Name = 'LICENSE-OFL.txt';    Url = 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/OFL.txt' }
-    )
-    foreach ($item in $fontList) {
-        $dest = Join-Path $fontsSrc $item.Name
-        if ((Test-Path $dest) -and ((Get-Item $dest).Length -gt 1KB)) { continue }
-        Write-Warn2 "下载字体 $($item.Name) ..."
-        try {
-            Invoke-WebRequest -Uri $item.Url -OutFile $dest -UseBasicParsing -TimeoutSec 900
-        } catch {
-            Write-Warn2 "字体下载失败（可自行把 ttf/otf 放进 $FontsDir）：$($_.Exception.Message)"
-            Remove-Item $dest -Force -ErrorAction SilentlyContinue
-        }
-    }
-}
+Sync-Fonts -Dir $FontsSrc -Download:$FetchFonts
 
 $fontFiles = @()
-if (Test-Path $fontsSrc) {
-    $fontFiles = Get-ChildItem $fontsSrc -File | Where-Object { $_.Extension -in '.ttf', '.otf', '.ttc' }
+if (Test-Path $FontsSrc) {
+    $fontFiles = Get-ChildItem $FontsSrc -File | Where-Object { $_.Extension -in '.ttf', '.otf', '.ttc' }
 }
 if ($fontFiles.Count -eq 0) {
     Write-Warn2 "没有内置字体（$FontsDir 为空）。Office 转 PDF 可能跑版。"
@@ -299,7 +316,7 @@ if ($fontFiles.Count -eq 0) {
         Copy-Item $f.FullName (Join-Path $Stage 'fonts') -Force
     }
     # 授权文件一并随包分发
-    Get-ChildItem $fontsSrc -File | Where-Object { $_.Extension -in '.txt', '.md' } |
+    Get-ChildItem $FontsSrc -File | Where-Object { $_.Extension -in '.txt', '.md' } |
         ForEach-Object { Copy-Item $_.FullName (Join-Path $Stage 'fonts') -Force }
     Write-Ok ("字体: {0} 个，已装入 libreoffice\share\fonts\truetype\ciewer" -f $fontFiles.Count)
 }

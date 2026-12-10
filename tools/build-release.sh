@@ -24,6 +24,7 @@ VERSION="${VERSION:-5.1.0}"
 PKG_NAME="Ciewer-${VERSION}-linux-x64"
 SKIP_BUILD=0
 FETCH_FONTS=0
+FONTS_ONLY=0
 KEEP_STAGING=0
 SKIP_CAD=0
 # 内置 CAD 免费方案依赖
@@ -36,6 +37,7 @@ for arg in "$@"; do
   case "$arg" in
     --skip-build)  SKIP_BUILD=1 ;;
     --fetch-fonts) FETCH_FONTS=1 ;;
+    --fonts-only)  FONTS_ONLY=1 ;;
     --keep-staging) KEEP_STAGING=1 ;;
     --skip-cad)    SKIP_CAD=1 ;;
     -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
@@ -48,7 +50,7 @@ DIST_DIR="${ROOT}/dist"
 STAGE_ROOT="${DIST_DIR}/staging"
 STAGE="${STAGE_ROOT}/${PKG_NAME}"
 DEPS_DIR="${ROOT}/tools/deps"
-FONTS_DIR="${FONTS_DIR:-${ROOT}/tools/deps/fonts}"
+FONTS_DIR="${FONTS_DIR:-${ROOT}/assets/fonts}"
 # 默认与 Windows 侧内置的 LibreOffice 保持同一版本，保证两平台渲染一致。
 # Windows 侧当前内置 7.5.3.2（server/LibreOfficePortable），如需升级请两端一起升：
 #   LO_VERSION=25.8.7 ./tools/build-release.sh
@@ -57,6 +59,37 @@ LO_VERSION="${LO_VERSION:-7.5.3.2}"
 step() { echo; echo "== $1"; }
 ok()   { echo "   $1"; }
 warn() { echo "   $1"; }
+
+# 仓库自带字体（assets/fonts，OFL 授权可商用再分发），克隆即有；--fetch-fonts 只在目录为空时补网。
+sync_fonts() {
+  mkdir -p "${FONTS_DIR}"
+  [ "${FETCH_FONTS}" -eq 1 ] || return 0
+  fetch_font() {
+    local name="$1" url="$2"
+    local dest="${FONTS_DIR}/${name}"
+    if [ -s "${dest}" ] && [ "$(stat -c%s "${dest}" 2>/dev/null || echo 0)" -gt 1024 ]; then return 0; fi
+    warn "下载字体 ${name} ..."
+    if ! curl -fsSL --connect-timeout 20 -o "${dest}.part" "${url}"; then
+      rm -f "${dest}.part"
+      warn "字体下载失败：${name}（可手工把 ttf/otf 放进 ${FONTS_DIR}）"
+      return 0
+    fi
+    mv "${dest}.part" "${dest}"
+  }
+  fetch_font 'NotoSansSC-VF.ttf'  'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf'
+  fetch_font 'NotoSerifSC-VF.ttf' 'https://raw.githubusercontent.com/google/fonts/main/ofl/notoserifsc/NotoSerifSC%5Bwght%5D.ttf'
+  fetch_font 'LICENSE-OFL.txt'    'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/OFL.txt'
+}
+
+# --fonts-only：只同步字体，不做编译/打包（预热依赖、或单独修字体时用）
+if [ "${FONTS_ONLY}" -eq 1 ]; then
+  step "仅同步字体（--fonts-only）"
+  sync_fonts
+  n=$(find "${FONTS_DIR}" -maxdepth 1 -type f \( -name '*.ttf' -o -name '*.otf' -o -name '*.ttc' \) | wc -l)
+  ok "字体目录：${FONTS_DIR}（${n} 个字体文件）"
+  if [ "${n}" -eq 0 ]; then warn "目录里没有字体；可用 --fetch-fonts 下载，或手工放入"; exit 1; fi
+  exit 0
+fi
 
 mkdir -p "${DEPS_DIR}"
 
@@ -225,25 +258,7 @@ ok "libreoffice: program/soffice.bin 就位（$(du -sm "${STAGE}/libreoffice" | 
 # 6. 内置字体（放进 LibreOffice 自带字体目录，两个平台都生效）
 # ---------------------------------------------------------------------------
 step "内置字体"
-mkdir -p "${FONTS_DIR}"
-if [ "${FETCH_FONTS}" -eq 1 ]; then
-  # 思源黑体 / 思源宋体（Noto Sans SC / Noto Serif SC），OFL 授权可商用再分发
-  fetch_font() {
-    local name="$1" url="$2"
-    local dest="${FONTS_DIR}/${name}"
-    if [ -s "${dest}" ] && [ "$(stat -c%s "${dest}" 2>/dev/null || echo 0)" -gt 1024 ]; then return 0; fi
-    warn "下载字体 ${name} ..."
-    if ! curl -fsSL --connect-timeout 20 -o "${dest}.part" "${url}"; then
-      rm -f "${dest}.part"
-      warn "字体下载失败：${name}（可手工把 ttf/otf 放进 ${FONTS_DIR}）"
-      return 0
-    fi
-    mv "${dest}.part" "${dest}"
-  }
-  fetch_font 'NotoSansSC-VF.ttf'  'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf'
-  fetch_font 'NotoSerifSC-VF.ttf' 'https://raw.githubusercontent.com/google/fonts/main/ofl/notoserifsc/NotoSerifSC%5Bwght%5D.ttf'
-  fetch_font 'LICENSE-OFL.txt'    'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/OFL.txt'
-fi
+sync_fonts
 
 FONT_COUNT=$(find "${FONTS_DIR}" -maxdepth 1 -type f \( -name '*.ttf' -o -name '*.otf' -o -name '*.ttc' \) | wc -l)
 if [ "${FONT_COUNT}" -eq 0 ]; then
