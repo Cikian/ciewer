@@ -140,7 +140,8 @@ pdf预览模式预览效果如下
 - redis (可选，默认不用)
 - OpenOffice 或者 LibreOffice( Windows 下已内置，Linux 脚本启动模式会自动安装，Mac OS 下需要手动安装)
 
-1. 第一步：pull 项目 https://github.com/kekingcn/file-online-preview.git
+1. 第一步：clone 项目 https://github.com/Cikian/ciewer.git
+   - 不想自己构建？可直接下载免安装绿色版（内置 JRE + LibreOffice）：https://github.com/Cikian/ciewer/releases
 
 3. 第二步：运行 ServerMain 的 main 方法，服务启动后，访问 http://localhost:8012/
 会看到如下界面，代表服务启动成功

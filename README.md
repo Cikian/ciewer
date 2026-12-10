@@ -59,7 +59,8 @@ URL：[https://file.kkview.cn](https://file.kkview.cn)
 - Redis(Optional, Unnecessary by default)
 - OpenOffice or LibreOffice(Integrated on Windows, will be installed automatically on Linux, need to be manually installed on Mac OS)
 
-1. First step：`git pull https://github.com/kekingcn/kkFileView.git`
+1. First step：`git clone https://github.com/Cikian/ciewer.git`
+   - Prefer not to build? Download the portable package (bundled JRE + LibreOffice) from [Releases](https://github.com/Cikian/ciewer/releases)
 
 2. second step：Run the main method of `/server/src/main/java/cn/keking/ServerMain.java`. After starting,visit `http://localhost:8012/`.
 
