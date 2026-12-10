@@ -447,3 +447,6 @@ if (-not $KeepStaging) { Remove-Item $Stage -Recurse -Force -ErrorAction Silentl
 
 Write-Host "`n发行版构建完成：$out" -ForegroundColor Green
 Write-Host "SHA256: $hash" -ForegroundColor Green
+# 显式 exit 0：脚本内调用过 mvn / robocopy / 7z 等原生命令，Actions 用 `pwsh -Command` 调用时
+# 残留的 $LASTEXITCODE（例如 robocopy 的 1 = 复制成功）会被当成 step 退出码，导致假失败。
+exit 0

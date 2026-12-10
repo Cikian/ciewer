@@ -143,7 +143,12 @@ if (-not $LoRoot) { throw "两种策略都没能准备出 LibreOffice 目录树�
 Write-Step '复制 LibreOffice 到 server/LibreOfficePortable/App/libreoffice'
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 robocopy $LoRoot $Dest /E /NFL /NDL /NJH /NJS /NP | Out-Null
-if ($LASTEXITCODE -ge 8) { throw "robocopy 复制失败，退出码 $LASTEXITCODE" }
+$rc = $LASTEXITCODE
+if ($rc -ge 8) { throw "robocopy 复制失败，退出码 $rc" }
+# robocopy 的 0~3 都算成功（1 = 复制了文件）。必须清零 $LASTEXITCODE：
+# Actions 用 `pwsh -Command` 调用脚本时，残留的 $LASTEXITCODE 会成为整个 step 的退出码，
+# 表现为“明明复制成功、却报 Process completed with exit code 1”。
+$global:LASTEXITCODE = 0
 
 $soExe = Join-Path $Dest 'program\soffice.exe'
 if (-not (Test-Path $soExe)) { throw "复制后缺少 $soExe" }
@@ -156,3 +161,4 @@ if (Test-Path $verIni) {
 $size = (Get-ChildItem $Dest -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Ok ("就位：{0}（{1:N0} MB）" -f $Dest, $size)
 Get-ChildItem $Dest | Select-Object Name | Format-Table -AutoSize
+exit 0
