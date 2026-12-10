@@ -288,12 +288,35 @@ if [ "${SKIP_CAD}" -eq 0 ]; then
   LRDWG_OUT="${CACHE_DIR}/libredwg-bin"
   if [ ! -x "${LRDWG_OUT}/dwg2dxf" ]; then
     rm -rf "${LRDWG_OUT}"; mkdir -p "${LRDWG_OUT}"
+
+    # 本机编译兜底：docker 不可用、或 docker 内编译失败（例如老镜像的 apt 源已归档）时走这里。
+    lrdwg_local_build() {
+      warn "本机编译 dwg2dxf；如果本机 glibc 高于目标基线，"
+      warn "生成的二进制在老系统上可能跑不起来（构建完成后会打印实际 GLIBC 需求）。"
+      if ! command -v gcc >/dev/null 2>&1; then
+        (sudo -n apt-get install -y -qq build-essential pkg-config >/dev/null 2>&1 \
+          || apt-get install -y -qq build-essential pkg-config >/dev/null 2>&1) || true
+      fi
+      rm -rf "${CACHE_DIR}/lw-build" && mkdir -p "${CACHE_DIR}/lw-build"
+      ( cd "${CACHE_DIR}/lw-build" && tar xf "${LRDWG_SRC}" && cd "libredwg-${LIBREDWG_VERSION}" \
+        && ./configure --disable-bindings --disable-python --disable-werror --without-perl --disable-shared >/dev/null \
+        && make -C src -j"$(nproc)" >/dev/null 2>&1 \
+        && make -C programs -j"$(nproc)" >/dev/null 2>&1 && strip programs/dwg2dxf \
+        && cp programs/dwg2dxf "${LRDWG_OUT}/dwg2dxf" )
+    }
+
+    LRDWG_BUILT=0
     if command -v docker >/dev/null 2>&1; then
       ok "用 docker 镜像 ${LIBREDWG_BUILD_IMAGE} 编译 dwg2dxf（保证 glibc 基线）"
-      docker run --rm -v "${CACHE_DIR}:/w" -w /w "${LIBREDWG_BUILD_IMAGE}" bash -lc "
+      # 注意：20.04 等已 EOL 的基础镜像里 apt 源会 404，这里自动切到 old-releases 重试一次。
+      if docker run --rm -v "${CACHE_DIR}:/w" -w /w "${LIBREDWG_BUILD_IMAGE}" bash -lc "
         set -e
         export DEBIAN_FRONTEND=noninteractive
-        apt-get update -qq >/dev/null
+        if ! apt-get update -qq >/dev/null 2>&1; then
+          sed -i -e 's/archive.ubuntu.com/old-releases.ubuntu.com/g' \
+                 -e 's/security.ubuntu.com/old-releases.ubuntu.com/g' /etc/apt/sources.list
+          apt-get update -qq >/dev/null
+        fi
         apt-get install -y -qq build-essential pkg-config >/dev/null 2>&1
         rm -rf /w/lw-build && mkdir /w/lw-build && cd /w/lw-build
         tar xf '/w/libredwg-${LIBREDWG_VERSION}.tar.xz'
@@ -303,18 +326,16 @@ if [ "${SKIP_CAD}" -eq 0 ]; then
         make -C programs -j\$(nproc) >/dev/null 2>&1
         strip programs/dwg2dxf
         cp programs/dwg2dxf /w/libredwg-bin/dwg2dxf
-      "
+      "; then
+        LRDWG_BUILT=1
+      else
+        warn "docker 内编译失败，回退本机编译"
+      fi
     else
-      warn "未检测到 docker，改为本机编译；如果本机 glibc 高于目标基线，"
-      warn "生成的 dwg2dxf 在老系统上可能跑不起来（构建完成后会打印实际 GLIBC 需求）。"
-      command -v gcc >/dev/null 2>&1 || apt-get install -y -qq build-essential >/dev/null 2>&1 || true
-      command -v pkg-config >/dev/null 2>&1 || apt-get install -y -qq pkg-config >/dev/null 2>&1 || true
-      rm -rf "${CACHE_DIR}/lw-build" && mkdir -p "${CACHE_DIR}/lw-build"
-      ( cd "${CACHE_DIR}/lw-build" && tar xf "${LRDWG_SRC}" && cd "libredwg-${LIBREDWG_VERSION}" \
-        && ./configure --disable-bindings --disable-python --disable-werror --without-perl --disable-shared >/dev/null \
-        && make -C src -j"$(nproc)" >/dev/null 2>&1 \
-        && make -C programs -j"$(nproc)" >/dev/null 2>&1 && strip programs/dwg2dxf \
-        && cp programs/dwg2dxf "${LRDWG_OUT}/dwg2dxf" )
+      warn "未检测到 docker"
+    fi
+    if [ "${LRDWG_BUILT}" -eq 0 ] && [ ! -x "${LRDWG_OUT}/dwg2dxf" ]; then
+      lrdwg_local_build || warn "dwg2dxf 编译失败（可手工放到 ${LRDWG_OUT}/dwg2dxf 后重跑）"
     fi
   fi
   if [ ! -x "${LRDWG_OUT}/dwg2dxf" ]; then
