@@ -1,0 +1,128 @@
+name: release-portable
+
+# 构建 Ciewer 免安装绿色版（内置 JRE + LibreOffice）
+# 触发：打 tag（v*）或手动运行
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      libreoffice_version:
+        description: 'LibreOffice 版本（Linux 包用，建议与 Windows 内置版本一致）'
+        required: false
+        default: '7.5.3.2'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-portable-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows x64 portable
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Cache binaries (JDK / LibreOffice / fonts)
+        uses: actions/cache@v4
+        with:
+          path: tools/cache
+          key: ${{ runner.os }}-portable-cache-${{ hashFiles('server/pom.xml', 'pom.xml') }}
+
+      - name: Ensure LibreOffice source tree
+        shell: pwsh
+        run: |
+          # 绿色版打包需要 server/LibreOfficePortable/App/libreoffice。
+          # 该目录体积过大，不进 git，这里做一次存在性检查并给出明确指引。
+          $lo = 'server/LibreOfficePortable/App/libreoffice/program/soffice.exe'
+          if (-not (Test-Path $lo)) {
+            Write-Error "缺少内置 LibreOffice：$lo —— 请把 LibreOffice 便携版解压到 server/LibreOfficePortable/（或改用 artifact 缓存）"
+            exit 1
+          }
+
+      - name: Build portable package
+        shell: pwsh
+        run: ./tools/build-portable.ps1 -FetchFonts
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ciewer-portable-windows-x64
+          path: |
+            dist/*.zip
+            dist/*.7z
+            dist/*.sha256
+          if-no-files-found: error
+
+  linux:
+    name: Linux x64 portable
+    # 说明：包内所有二进制（JRE / LibreOffice / jar）都是预编译产物，
+    # 不依赖构建机的 glibc，因此不必钉死在 ubuntu-20.04 上构建；
+    # 但验收必须在 glibc 2.31 基线（Ubuntu 20.04 / UOS / Debian 11）上做。
+    runs-on: ubuntu-22.04
+    env:
+      LO_VERSION: ${{ github.event.inputs.libreoffice_version || '7.5.3.2' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dpkg-dev unzip curl
+
+      - name: Cache binaries (JDK / LibreOffice / fonts)
+        uses: actions/cache@v4
+        with:
+          path: tools/cache
+          key: ${{ runner.os }}-portable-cache-${{ hashFiles('server/pom.xml', 'pom.xml') }}
+
+      - name: Build portable package
+        run: |
+          chmod +x tools/build-portable.sh
+          ./tools/build-portable.sh --fetch-fonts
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ciewer-portable-linux-x64
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+          if-no-files-found: error
+
+  release:
+    name: Attach to GitHub Release
+    needs: [windows, linux]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/**/*.zip
+            artifacts/**/*.7z
+            artifacts/**/*.tar.gz
+            artifacts/**/*.sha256
+          fail_on_unmatched_files: false

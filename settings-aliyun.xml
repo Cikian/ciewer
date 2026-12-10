@@ -1,0 +1,15 @@
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings-1.0.0.xsd">
+  <!-- 不写死 localRepository：写死 Windows 路径会让 Linux/CI 上的 maven 把
+       "C:\Users\..." 当成相对路径建目录，导致依赖全部重下、甚至解析不到 aspose-cad。
+       默认使用各平台的 ~/.m2/repository 即可。 -->
+  <mirrors>
+    <mirror>
+      <id>central</id>
+      <name>Aliyun public mirror</name>
+      <url>https://maven.aliyun.com/repository/public</url>
+      <mirrorOf>central</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>

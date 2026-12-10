@@ -1,0 +1,55 @@
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+nbproject/private/
+nbbuild/
+dist/
+nbdist/
+.nb-gradle/
+/*.iml
+
+### VS Code ###
+.vscode/
+.DS_Store
+.artifacts/
+
+server/src/main/cache/
+server/src/main/file/
+
+### 绿色版打包（大体积下载缓存，不进仓库）###
+tools/cache/
+tools/*.log
+
+### 本地构建 / 运行时产物（大体积，不进仓库）###
+# 免安装绿色版产物与打包暂存目录
+dist/
+# 本机部署目录与历史备份（含 jar、LibreOffice 便携版）
+deploy/
+# 内置 LibreOffice 便携版源码树，约 790MB，由 tools/build-portable.* 在打包时准备
+server/LibreOfficePortable/
+# LibreOffice 用户配置（运行期生成）
+lo-profile*/
+# 本地构建日志
+build*.log
+rebuild-and-deploy.log
+# CAD 免费方案本地试验目录（含 dwg2dxf 等二进制）
+tools/cadtest/
+tools/cadtest2/
+# Python 缓存
+__pycache__/
+*.pyc
